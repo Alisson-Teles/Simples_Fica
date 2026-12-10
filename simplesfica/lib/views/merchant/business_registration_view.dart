@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import '../../data/categorias_api.dart';
 import '../../models/negocio_demo.dart';
 import '../../state/app_scope.dart';
 import '../../theme/app_theme.dart';
@@ -32,12 +32,41 @@ class _BusinessFormViewState extends State<BusinessFormView> {
   late final TextEditingController _telefone;
   late final TextEditingController _horarios;
   late final TextEditingController _imagem;
-  String _categoria = 'Alimentação';
+  List<CategoriaApi> _categorias = [];
+  CategoriaApi? _categoria;
+  bool _carregandoCategorias = true;
+  bool _erroCategorias = false;
 
-  final _categorias = const [
-    'Alimentação', 'Tecnologia', 'Beleza',
-    'Mercados', 'Automotivo', 'Outros',
-  ];
+  Future<void> _carregarCategorias() async {
+    setState(() {
+      _carregandoCategorias = true;
+      _erroCategorias = false;
+    });
+
+    try {
+      final categorias = await buscarCategorias();
+      if (!mounted) return;
+
+      // Na edição, recupera a categoria que já estava salva no negócio.
+      final nomeAnterior = _categoria?.nome ?? widget.negocio?.categoria;
+      final selecionada = categorias
+          .where((categoria) => categoria.nome == nomeAnterior)
+          .firstOrNull;
+
+      setState(() {
+        _categorias = categorias;
+        _categoria = selecionada;
+        _carregandoCategorias = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        _carregandoCategorias = false;
+        _erroCategorias = true;
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -52,9 +81,7 @@ class _BusinessFormViewState extends State<BusinessFormView> {
     _telefone = TextEditingController(text: n?.telefone ?? '');
     _horarios = TextEditingController(text: n?.horarios ?? '');
     _imagem = TextEditingController(text: n?.imagemUrl ?? '');
-    _categoria = _categorias.contains(n?.categoria)
-        ? n!.categoria
-        : 'Alimentação';
+    _carregarCategorias();
   }
 
   @override
@@ -84,13 +111,14 @@ class _BusinessFormViewState extends State<BusinessFormView> {
   void _salvar() {
     FocusScope.of(context).unfocus();
     if (!(_formKey.currentState?.validate() ?? false)) return;
-
+    final categoriaSelecionada = _categoria;
+    if (categoriaSelecionada == null) return;
     final original = widget.negocio;
     final negocio = NegocioDemo(
       id: original?.id ?? -1,
       nome: _nome.text.trim(),
       descricao: _descricao.text.trim(),
-      categoria: _categoria,
+      categoria: categoriaSelecionada.nome,
       cidade: _cidade.text.trim(),
       bairro: _bairro.text.trim(),
       uf: _uf.text.trim().toUpperCase(),
@@ -156,16 +184,40 @@ class _BusinessFormViewState extends State<BusinessFormView> {
             const SizedBox(height: 20),
             _campo('Nome do negócio', _nome),
             _campo('Descrição', _descricao, linhas: 3),
-            DropdownButtonFormField<String>(
-              initialValue: _categoria,
-              decoration: const InputDecoration(
-                labelText: 'Categoria', border: OutlineInputBorder(),
+            if (_carregandoCategorias)
+              const LinearProgressIndicator(
+                semanticsLabel: 'Carregando categorias',
+              )
+            else if (_erroCategorias || _categorias.isEmpty) ...[
+              Text(
+                _erroCategorias
+                    ? 'Não foi possível carregar as categorias.'
+                    : 'Nenhuma categoria disponível.',
               ),
-              items: _categorias.map((c) =>
-                  DropdownMenuItem(value: c, child: Text(c)),
-              ).toList(),
-              onChanged: (valor) => setState(() => _categoria = valor ?? _categoria),
-            ),
+              TextButton(
+                onPressed: _carregarCategorias,
+                child: Text(
+                  _erroCategorias ? 'Tentar novamente' : 'Atualizar categorias',
+                ),
+              ),
+            ] else
+              DropdownButtonFormField<CategoriaApi>(
+                initialValue: _categoria,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Categoria',
+                  border: OutlineInputBorder(),
+                ),
+                items: _categorias.map((categoria) {
+                  return DropdownMenuItem<CategoriaApi>(
+                    value: categoria,
+                    child: Text(categoria.nome),
+                  );
+                }).toList(),
+                onChanged: (valor) => setState(() => _categoria = valor),
+                validator: (valor) =>
+                    valor == null ? 'Selecione uma categoria.' : null,
+              ),
             const SizedBox(height: 14),
             _campo('Cidade', _cidade),
             _campo('Bairro', _bairro),
@@ -192,7 +244,9 @@ class _BusinessFormViewState extends State<BusinessFormView> {
             ),
             const SizedBox(height: 18),
             ElevatedButton.icon(
-              onPressed: _salvar,
+              onPressed: _carregandoCategorias || _erroCategorias || _categorias.isEmpty
+                  ? null
+                  : _salvar,
               icon: const Icon(Icons.save_outlined),
               label: Text(editando ? 'Salvar alterações (demo)' : 'Criar negócio (demo)'),
             ),

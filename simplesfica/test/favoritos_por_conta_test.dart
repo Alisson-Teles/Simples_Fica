@@ -2,11 +2,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/data/contas_demo.dart';
-import '../lib/models/admin_demo_models.dart';
-import '../lib/state/app_scope.dart';
-import '../lib/state/app_session.dart';
-import '../lib/views/account/favorites_view.dart';
+import 'package:git/data/contas_demo.dart';
+import 'package:git/models/admin_demo_models.dart';
+import 'package:git/models/usuario_perfil.dart';
+import 'package:git/state/app_scope.dart';
+import 'package:git/state/app_session.dart';
+import 'package:git/views/account/favorites_view.dart';
 
 void main() {
   group('Favoritos por conta', () {
