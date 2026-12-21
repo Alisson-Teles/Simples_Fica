@@ -1,6 +1,6 @@
 
 import 'package:flutter/material.dart';
-
+import '../../data/categorias_api.dart';
 import '../../models/detalhes_estabelecimento.dart';
 import '../../models/estabelecimento.dart';
 import '../../state/app_scope.dart';
@@ -136,13 +136,35 @@ class _ExploreViewState extends State<ExploreView> {
     });
   }
 
-  void _abrirFiltros(AppSession sessao) {
-    final categorias = {
-      'Todas',
-      ...sessao.estabelecimentosPublicos.map(
-            (e) => e.categoria,
-      ),
-    }.toList();
+  Future<void> _abrirFiltros(AppSession sessao) async {
+    List<String> categorias;
+
+    try {
+      final categoriasApi = await buscarCategorias();
+
+      if (!mounted) return;
+
+      categorias = {
+        'Todas',
+        ...categoriasApi.map((c) => c.nome),
+      }.toList();
+
+      if (!categorias.contains(_categoria)) {
+        setState(() => _categoria = 'Todas');
+      }
+    } catch (_) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Não foi possível carregar as categorias.',
+          ),
+        ),
+      );
+
+      return;
+    }
 
     showModalBottomSheet<void>(
       context: context,
