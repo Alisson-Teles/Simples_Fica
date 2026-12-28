@@ -1,9 +1,13 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../data/api_client.dart';
+import '../data/auth_api.dart';
 import '../data/detalhes_mock.dart';
 import '../data/estabelecimentos_mock.dart';
+import '../data/token_storage.dart';
 
+import '../models/auth_models.dart';
 import '../models/conta_demo.dart';
 import '../models/detalhes_estabelecimento.dart';
 import '../models/estabelecimento.dart';
@@ -19,10 +23,26 @@ class AppSession extends ChangeNotifier {
   // ==========================================
 
   final AdminDemoState administracao = AdminDemoState();
+  late final ApiClient _apiClient;
+  late final AuthApi _authApi;
+  late final TokenStorage _tokenStorage;
 
-  AppSession() {
+  AppSession({
+    ApiClient? apiClient,
+    AuthApi? authApi,
+    TokenStorage? tokenStorage,
+  }) {
+    _tokenStorage = tokenStorage ?? SecureTokenStorage();
+    _apiClient = apiClient ??
+        ApiClient(
+          tokenProvider: () => _token,
+          onUnauthorized: _tratarNaoAutorizado,
+        );
+    _authApi = authApi ?? AuthApi(_apiClient);
     administracao.addListener(_avisarAlteracoes);
   }
+
+  ApiClient get apiClient => _apiClient;
 
   void _avisarAlteracoes() {
     notifyListeners();
@@ -183,10 +203,234 @@ class AppSession extends ChangeNotifier {
   }
 
   // ==========================================
+  // AUTENTICAÇÃO REAL (API) E PERMISSÕES
+  // ==========================================
+
+  String? _token;
+  DateTime? _tokenExpiraEm;
+  UsuarioApi? _usuarioApi;
+  bool _restaurandoSessao = false;
+  String? _erroAutenticacao;
+  String? _avisoSessao;
+
+  String? get token => _token;
+  DateTime? get tokenExpiraEm => _tokenExpiraEm;
+  UsuarioApi? get usuarioApi => _usuarioApi;
+  bool get restaurandoSessao => _restaurandoSessao;
+  String? get erroAutenticacao => _erroAutenticacao;
+  String? get avisoSessao => _avisoSessao;
+
+  bool get tokenExpirado {
+    final expiraEm = _tokenExpiraEm;
+    if (expiraEm == null) return false;
+    return !DateTime.now().toUtc().isBefore(expiraEm);
+  }
+
+  bool get ehAutenticado =>
+      _usuarioApi != null &&
+      _token != null &&
+      _token!.isNotEmpty &&
+      !tokenExpirado;
+
+  bool get ehModoDemo => !ehAutenticado && !ehVisitante;
+
+  bool get podeEditarPerfil => !ehVisitante;
+
+  bool get podeAcessarAreaComerciante => ehComerciante;
+
+  bool get podeAcessarAreaAdmin => ehAdministrador;
+
+  bool temPermissao(Set<TipoAcessoDemo> perfisPermitidos) {
+    return perfisPermitidos.contains(tipoAcesso);
+  }
+
+  bool temPermissaoAutenticada(Set<TipoAcessoDemo> perfisPermitidos) {
+    return ehAutenticado && perfisPermitidos.contains(_usuarioApi!.tipo);
+  }
+
+  String? consumirAvisoSessao() {
+    final aviso = _avisoSessao;
+    _avisoSessao = null;
+    return aviso;
+  }
+
+  void _limparEstadoAuthMemoria() {
+    _token = null;
+    _tokenExpiraEm = null;
+    _usuarioApi = null;
+    _erroAutenticacao = null;
+  }
+
+  Future<void> _tratarNaoAutorizado(String mensagem) async {
+    await _tokenStorage.clear();
+    _limparEstadoAuthMemoria();
+    _tipoAcesso = TipoAcessoDemo.visitante;
+    _chaveContaFavoritos = 'visitante';
+    _perfil = const UsuarioPerfil(
+      nome: 'Visitante',
+      email: 'Sem conta selecionada',
+      telefone: '',
+    );
+    _avisoSessao = mensagem;
+    notifyListeners();
+  }
+
+  void _aplicarUsuarioEmMemoria({
+    required String token,
+    required DateTime? expiraEm,
+    required UsuarioApi usuario,
+  }) {
+    _token = token;
+    _tokenExpiraEm = expiraEm?.toUtc();
+    _usuarioApi = usuario;
+    _tipoAcesso = usuario.tipo;
+    _chaveContaFavoritos = 'api:${usuario.id}';
+    _perfil = UsuarioPerfil(
+      nome: usuario.nome,
+      email: usuario.email,
+      telefone: usuario.telefone,
+    );
+    _erroAutenticacao = null;
+    _avisoSessao = null;
+  }
+
+  Future<void> _aplicarSessaoAutenticada(AuthResponse auth) async {
+    if (!auth.usuario.estaAtivo) {
+      throw ApiException(
+        statusCode: 403,
+        message: 'Conta ${auth.usuario.status.toLowerCase()}.',
+      );
+    }
+
+    await _tokenStorage.saveSession(
+      token: auth.token,
+      expiraEm: auth.expiraEm,
+    );
+
+    _aplicarUsuarioEmMemoria(
+      token: auth.token,
+      expiraEm: auth.expiraEm,
+      usuario: auth.usuario,
+    );
+
+    notifyListeners();
+  }
+
+  Future<void> registrar(RegistrarRequest request) async {
+    _erroAutenticacao = null;
+    try {
+      final auth = await _authApi.registrar(request);
+      await _aplicarSessaoAutenticada(auth);
+    } on ApiException catch (e) {
+      _erroAutenticacao = e.message;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<void> login(String email, String senha) async {
+    _erroAutenticacao = null;
+    try {
+      final auth = await _authApi.login(
+        LoginRequest(email: email, senha: senha),
+      );
+      await _aplicarSessaoAutenticada(auth);
+    } on ApiException catch (e) {
+      _erroAutenticacao = e.message;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<bool> restaurarSessao() async {
+    _restaurandoSessao = true;
+    _erroAutenticacao = null;
+    _avisoSessao = null;
+    notifyListeners();
+
+    try {
+      final tokenSalvo = await _tokenStorage.readToken();
+      if (tokenSalvo == null || tokenSalvo.trim().isEmpty) {
+        return false;
+      }
+
+      final expiraEm = await _tokenStorage.readExpiration();
+      if (expiraEm != null && !DateTime.now().toUtc().isBefore(expiraEm)) {
+        await _tokenStorage.clear();
+        _limparEstadoAuthMemoria();
+        _avisoSessao = 'Sua sessão expirou. Faça login novamente.';
+        return false;
+      }
+
+      final usuario = await _authApi.me(tokenOverride: tokenSalvo);
+      if (!usuario.estaAtivo) {
+        await _tokenStorage.clear();
+        _limparEstadoAuthMemoria();
+        _avisoSessao = 'Conta ${usuario.status.toLowerCase()}.';
+        return false;
+      }
+
+      _aplicarUsuarioEmMemoria(
+        token: tokenSalvo,
+        expiraEm: expiraEm,
+        usuario: usuario,
+      );
+      return true;
+    } on ApiException catch (e) {
+      if (e.isUnauthorized || e.isForbidden || e.isNotFound) {
+        await _tokenStorage.clear();
+        _limparEstadoAuthMemoria();
+        _tipoAcesso = TipoAcessoDemo.visitante;
+        _chaveContaFavoritos = 'visitante';
+        _perfil = const UsuarioPerfil(
+          nome: 'Visitante',
+          email: 'Sem conta selecionada',
+          telefone: '',
+        );
+        _avisoSessao = e.isUnauthorized
+            ? 'Sua sessão expirou. Faça login novamente.'
+            : e.message;
+      } else {
+        _erroAutenticacao = e.message;
+      }
+      return false;
+    } finally {
+      _restaurandoSessao = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> atualizarUsuarioAutenticado() async {
+    if (!ehAutenticado || _token == null) return;
+
+    final usuario = await _authApi.me();
+    if (!usuario.estaAtivo) {
+      final mensagem = 'Conta ${usuario.status.toLowerCase()}.';
+      await _tratarNaoAutorizado(mensagem);
+      throw ApiException(statusCode: 403, message: mensagem);
+    }
+
+    _aplicarUsuarioEmMemoria(
+      token: _token!,
+      expiraEm: _tokenExpiraEm,
+      usuario: usuario,
+    );
+    notifyListeners();
+  }
+
+  Future<void> encerrarSessao() async {
+    await _tokenStorage.clear();
+    _avisoSessao = null;
+    encerrarAcesso();
+  }
+
+  // ==========================================
   // ETAPA 4/7 - ENTRAR E SAIR
   // ==========================================
 
   void iniciarContaDemo(ContaDemo conta) {
+    _limparEstadoAuthMemoria();
+    _avisoSessao = null;
     _tipoAcesso = conta.tipo;
 
     // Não utiliza o e-mail editável do perfil.
@@ -209,6 +453,7 @@ class AppSession extends ChangeNotifier {
   }
 
   void entrarComoVisitante() {
+    _limparEstadoAuthMemoria();
     _tipoAcesso = TipoAcessoDemo.visitante;
     _chaveContaFavoritos = 'visitante';
 

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/contas_demo.dart';
+import '../../models/auth_models.dart';
 import '../../models/conta_demo.dart';
 import '../../state/app_scope.dart';
 import '../../theme/app_theme.dart';
@@ -29,6 +30,21 @@ class _LoginViewState extends State<LoginView> {
 
   bool _mostrarSenha = false;
   bool _verificando = false;
+  String? _erroLogin;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final aviso = AppScope.of(context).consumirAvisoSessao();
+      if (aviso != null && aviso.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(aviso)),
+        );
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -82,7 +98,7 @@ class _LoginViewState extends State<LoginView> {
   }
 
   // =====================================
-  // LOGIN DEMONSTRATIVO
+  // LOGIN NA API
   // =====================================
 
   Future<void> _entrar() async {
@@ -97,11 +113,73 @@ class _LoginViewState extends State<LoginView> {
 
     setState(() {
       _verificando = true;
+      _erroLogin = null;
     });
 
-    // Pequeno carregamento visual de teste.
+    try {
+      await AppScope.of(context).login(
+        _emailController.text,
+        _senhaController.text,
+      );
+
+      if (!mounted) return;
+
+      _abrirAplicativo();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _erroLogin = e.message;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+
+      const mensagem = 'Não foi possível concluir o login. Tente novamente.';
+      setState(() {
+        _erroLogin = mensagem;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(mensagem),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _verificando = false;
+        });
+      }
+    }
+  }
+
+  // =====================================
+  // LOGIN DEMONSTRATIVO
+  // =====================================
+
+  Future<void> _entrarDemo() async {
+    FocusScope.of(context).unfocus();
+
+    if (_verificando) return;
+
+    final valido =
+        _formKey.currentState?.validate() ?? false;
+
+    if (!valido) return;
+
+    setState(() {
+      _verificando = true;
+      _erroLogin = null;
+    });
+
     await Future<void>.delayed(
-      const Duration(milliseconds: 400),
+      const Duration(milliseconds: 250),
     );
 
     if (!mounted) return;
@@ -116,19 +194,20 @@ class _LoginViewState extends State<LoginView> {
     });
 
     if (conta == null) {
+      const mensagem =
+          'Conta demonstrativa não encontrada ou senha incorreta.';
+      setState(() {
+        _erroLogin = mensagem;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Conta demonstrativa não encontrada '
-                'ou senha incorreta.',
-          ),
+          content: Text(mensagem),
         ),
       );
 
       return;
     }
 
-    // Seleciona o perfil fictício na sessão.
     AppScope.of(context).iniciarContaDemo(conta);
 
     _abrirAplicativo();
@@ -271,7 +350,7 @@ class _LoginViewState extends State<LoginView> {
                   const SizedBox(height: 8),
 
                   const Text(
-                    'Escolha uma conta demonstrativa '
+                    'Entre com sua conta Simples Fica '
                         'ou continue como visitante.',
                     textAlign: TextAlign.center,
                   ),
@@ -339,7 +418,40 @@ class _LoginViewState extends State<LoginView> {
                     },
                   ),
 
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 16),
+
+                  if (_erroLogin != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFEAEA),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Colors.red.shade300,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            color: Colors.red.shade700,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _erroLogin!,
+                              style: TextStyle(
+                                color: Colors.red.shade900,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
 
                   // BOTÃO ENTRAR
                   SizedBox(
@@ -363,8 +475,8 @@ class _LoginViewState extends State<LoginView> {
 
                       label: Text(
                         _verificando
-                            ? 'Verificando...'
-                            : 'Entrar (demo)',
+                            ? 'Entrando...'
+                            : 'Entrar',
                       ),
                     ),
                   ),
@@ -426,8 +538,8 @@ class _LoginViewState extends State<LoginView> {
 
                   const Text(
                     'Toque em um perfil para '
-                        'preencher o e-mail e a senha. '
-                        'Depois pressione Entrar.',
+                        'preencher e-mail e senha de teste, '
+                        'depois pressione "Entrar (modo demo)".',
                     textAlign: TextAlign.center,
                   ),
 
@@ -444,15 +556,20 @@ class _LoginViewState extends State<LoginView> {
                     ],
                   ),
 
+                  const SizedBox(height: 12),
+
+                  OutlinedButton.icon(
+                    onPressed: _verificando ? null : _entrarDemo,
+                    icon: const Icon(Icons.science_outlined),
+                    label: const Text('Entrar (modo demo)'),
+                  ),
+
                   const SizedBox(height: 24),
 
                   const Text(
-                    'MODO DEMONSTRAÇÃO\n'
-                        'As credenciais são fictícias '
-                        'e ficam no código do aplicativo. '
-                        'Nenhuma autenticação real '
-                        'é realizada. Não utilize '
-                        'senhas pessoais nos testes.',
+                    'As contas acima são apenas para testes locais de '
+                        'interface. O botão principal "Entrar" autentica '
+                        'diretamente na API.',
                     textAlign: TextAlign.center,
 
                     style: TextStyle(
