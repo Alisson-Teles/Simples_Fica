@@ -1,8 +1,11 @@
 
 import 'package:flutter/material.dart';
 
+import '../../models/auth_models.dart';
 import '../../models/tipo_conta.dart';
+import '../../state/app_scope.dart';
 import '../../theme/app_theme.dart';
+import '../core/main_navigation_view.dart';
 
 class RegisterView extends StatefulWidget {
   final TipoConta tipoConta;
@@ -28,8 +31,8 @@ class _RegisterViewState extends State<RegisterView> {
 
   bool _mostrarSenha = false;
   bool _mostrarConfirmacao = false;
-  bool _aceitouDemonstracao = false;
-  bool _mostrarErroCondicoes = false;
+  bool _enviando = false;
+  String? _erroCadastro;
 
   @override
   void dispose() {
@@ -125,33 +128,79 @@ class _RegisterViewState extends State<RegisterView> {
     return null;
   }
 
-  // VALIDAÇÃO FINAL DO CADASTRO
-  void _validarCadastro() {
+  // ENVIO DO CADASTRO PARA A API
+  Future<void> _cadastrar() async {
     FocusScope.of(context).unfocus();
+
+    if (_enviando) return;
 
     final formularioValido =
         _formKey.currentState?.validate() ?? false;
 
-    setState(() {
-      _mostrarErroCondicoes = !_aceitouDemonstracao;
-    });
-
-    if (!formularioValido ||
-        !_aceitouDemonstracao) {
+    if (!formularioValido) {
       return;
     }
 
-    // Não enviar dados nem criar contas nesta etapa.
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        duration: Duration(seconds: 5),
-        content: Text(
-          'Formulário validado localmente. '
-              'Nenhuma conta foi criada ou enviada '
-              'a um servidor.',
+    setState(() {
+      _enviando = true;
+      _erroCadastro = null;
+    });
+
+    try {
+      await AppScope.of(context).registrar(
+        RegistrarRequest(
+          nome: _nomeController.text,
+          email: _emailController.text,
+          telefone: _telefoneController.text,
+          senha: _senhaController.text,
+          tipo: widget.tipoConta,
         ),
-      ),
-    );
+      );
+
+      if (!mounted) return;
+
+      final mensagem = widget.tipoConta == TipoConta.comerciante
+          ? 'Conta criada! Você já pode acessar a área do comerciante.'
+          : 'Conta criada com sucesso!';
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(mensagem)),
+      );
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => const MainNavigationView(),
+        ),
+        (route) => false,
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _erroCadastro = e.message;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+
+      const mensagem = 'Não foi possível concluir o cadastro. Tente novamente.';
+      setState(() {
+        _erroCadastro = mensagem;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(mensagem)),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _enviando = false;
+        });
+      }
+    }
   }
 
   @override
@@ -204,8 +253,7 @@ class _RegisterViewState extends State<RegisterView> {
                         'O estabelecimento será cadastrado '
                         'em uma etapa separada.'
                         : 'Preencha os campos abaixo '
-                        'para conhecer o formulário '
-                        'de cadastro.',
+                        'para criar sua conta no Simples Fica.',
                   ),
 
                   const SizedBox(height: 24),
@@ -213,6 +261,7 @@ class _RegisterViewState extends State<RegisterView> {
                   // NOME
                   TextFormField(
                     controller: _nomeController,
+                    enabled: !_enviando,
                     textCapitalization:
                     TextCapitalization.words,
                     textInputAction:
@@ -233,6 +282,7 @@ class _RegisterViewState extends State<RegisterView> {
                   // E-MAIL
                   TextFormField(
                     controller: _emailController,
+                    enabled: !_enviando,
                     keyboardType:
                     TextInputType.emailAddress,
                     textInputAction:
@@ -254,6 +304,7 @@ class _RegisterViewState extends State<RegisterView> {
                   // TELEFONE
                   TextFormField(
                     controller: _telefoneController,
+                    enabled: !_enviando,
                     keyboardType: TextInputType.phone,
                     textInputAction:
                     TextInputAction.next,
@@ -274,6 +325,7 @@ class _RegisterViewState extends State<RegisterView> {
                   // SENHA
                   TextFormField(
                     controller: _senhaController,
+                    enabled: !_enviando,
                     obscureText: !_mostrarSenha,
                     textInputAction:
                     TextInputAction.next,
@@ -313,6 +365,7 @@ class _RegisterViewState extends State<RegisterView> {
                   // CONFIRMAR SENHA
                   TextFormField(
                     controller: _confirmarController,
+                    enabled: !_enviando,
                     obscureText: !_mostrarConfirmacao,
 
                     decoration: InputDecoration(
@@ -344,85 +397,74 @@ class _RegisterViewState extends State<RegisterView> {
                     validator: _validarConfirmacao,
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
 
-                  // ACEITE DAS CONDIÇÕES DE TESTE
-                  CheckboxListTile(
-                    value: _aceitouDemonstracao,
-                    controlAffinity:
-                    ListTileControlAffinity.leading,
-                    contentPadding: EdgeInsets.zero,
-
-                    title: const Text(
-                      'Entendo que este é um protótipo '
-                          'e que nenhum cadastro será '
-                          'criado ou armazenado.',
-                      style: TextStyle(fontSize: 14),
-                    ),
-
-                    onChanged: (valor) {
-                      setState(() {
-                        _aceitouDemonstracao =
-                            valor ?? false;
-
-                        _mostrarErroCondicoes = false;
-                      });
-                    },
-                  ),
-
-                  if (_mostrarErroCondicoes)
-                    const Padding(
-                      padding: EdgeInsets.only(
-                        bottom: 12,
-                      ),
-
-                      child: Text(
-                        'Confirme que compreendeu '
-                            'as condições da demonstração.',
-                        style: TextStyle(
-                          color: Colors.red,
-                          fontSize: 12,
+                  if (_erroCadastro != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFEAEA),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Colors.red.shade300,
                         ),
                       ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            color: Colors.red.shade700,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _erroCadastro!,
+                              style: TextStyle(
+                                color: Colors.red.shade900,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-
-                  const SizedBox(height: 20),
+                    const SizedBox(height: 16),
+                  ],
 
                   // BOTÃO CRIAR CONTA
                   SizedBox(
                     width: double.infinity,
 
                     child: ElevatedButton.icon(
-                      onPressed: _validarCadastro,
-                      icon: const Icon(Icons.person_add),
-                      label: const Text(
-                        'Validar cadastro (teste)',
+                      onPressed: _enviando ? null : _cadastrar,
+                      icon: _enviando
+                          ? const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.person_add),
+                      label: Text(
+                        _enviando ? 'Criando conta...' : 'Criar conta',
                       ),
                     ),
                   ),
 
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
 
                   TextButton(
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                    },
+                    onPressed: _enviando
+                        ? null
+                        : () {
+                            Navigator.of(context).pop();
+                          },
 
                     child: const Text(
                       'Voltar e escolher outro tipo de conta',
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  const Text(
-                    'DEMONSTRAÇÃO DE INTERFACE\n'
-                        'Nenhuma conta será criada. '
-                        'Não utilize senhas reais nos testes.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF78645C),
                     ),
                   ),
                 ],

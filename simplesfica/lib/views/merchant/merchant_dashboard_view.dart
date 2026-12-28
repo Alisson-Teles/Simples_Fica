@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../models/conta_demo.dart';
 import '../../models/negocio_demo.dart';
 import '../../models/detalhes_estabelecimento.dart';
 import '../../state/app_scope.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/formatacao.dart';
+import '../../widgets/auth/auth_guard.dart';
 import 'advertising_view.dart';
 import 'business_registration_view.dart';
 import 'business_preview_view.dart';
@@ -84,19 +86,32 @@ class _MerchantDashboardViewState extends State<MerchantDashboardView> {
         : (negocios.isEmpty ? null : negocios.first.id);
     final negocio = selecionado == null ? null : sessao.negocioPorId(selecionado);
 
-    return Scaffold(
+    return AuthGuard(
+      perfisPermitidos: const {TipoAcessoDemo.comerciante},
+      titulo: 'Área do comerciante',
+      mensagemNegado:
+          'Apenas contas com perfil Comerciante podem gerenciar negócios.',
+      child: Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(title: const Text('Área do comerciante (demo)')),
+      appBar: AppBar(
+        title: Text(
+          sessao.ehAutenticado
+              ? 'Área do comerciante'
+              : 'Área do comerciante (demo)',
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Card(color: Color(0xFFFFF3DC),
-            child: Padding(padding: EdgeInsets.all(14),
-              child: Text('MODO DEMONSTRAÇÃO — acesso livre apenas para '
-                  'visualizar e testar as views. Nenhum comerciante está autenticado.'),
+          if (!sessao.ehAutenticado) ...[
+            const Card(color: Color(0xFFFFF3DC),
+              child: Padding(padding: EdgeInsets.all(14),
+                child: Text('MODO DEMONSTRAÇÃO — acesso apenas para '
+                    'visualizar e testar as views. Nenhum comerciante está autenticado na API.'),
+              ),
             ),
-          ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 14),
+          ],
           if (negocios.isEmpty) ...[
             const SizedBox(height: 50),
             const Icon(Icons.storefront_outlined,
@@ -191,6 +206,7 @@ class _MerchantDashboardViewState extends State<MerchantDashboardView> {
           ],
         ],
       ),
+    ),
     );
   }
 }

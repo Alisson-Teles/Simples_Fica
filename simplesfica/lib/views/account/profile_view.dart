@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../models/auth_models.dart';
 import '../../models/conta_demo.dart';
 import '../../state/app_scope.dart';
 import '../../theme/app_theme.dart';
@@ -57,24 +58,51 @@ class ProfileView extends StatelessWidget {
     }
   }
 
+  Future<void> _atualizarSessao(BuildContext context) async {
+    final sessao = AppScope.of(context);
+    try {
+      await sessao.atualizarUsuarioAutenticado();
+      if (!context.mounted) return;
+      mostrarAviso(context, 'Sessão validada com sucesso.');
+    } on ApiException catch (e) {
+      if (!context.mounted) return;
+      mostrarAviso(context, e.message);
+      if (e.isUnauthorized || e.isForbidden) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (_) => const LoginView(),
+          ),
+          (route) => false,
+        );
+      }
+    }
+  }
+
   Future<void> _sair(BuildContext context) async {
     final sessao = AppScope.of(context);
 
     if (sessao.confirmarAoSair) {
       final confirmou = await confirmarAcao(
         context,
-        titulo: 'Sair da conta de teste?',
-        mensagem: 'Seus favoritos e negócios '
-            'demonstrativos serão preservados '
-            'enquanto o aplicativo estiver aberto. '
-            'Deseja voltar ao login?',
+        titulo: sessao.ehAutenticado
+            ? 'Sair da sua conta?'
+            : 'Sair da conta de teste?',
+        mensagem: sessao.ehAutenticado
+            ? 'O token de sessão será removido deste dispositivo. '
+                'Deseja voltar ao login?'
+            : 'Seus favoritos e negócios '
+                'demonstrativos serão preservados '
+                'enquanto o aplicativo estiver aberto. '
+                'Deseja voltar ao login?',
         confirmar: 'Sair',
       );
 
       if (!context.mounted || !confirmou) return;
     }
 
-    AppScope.of(context).encerrarAcesso();
+    await AppScope.of(context).encerrarSessao();
+
+    if (!context.mounted) return;
 
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
@@ -159,7 +187,11 @@ class ProfileView extends StatelessWidget {
                           const SizedBox(height: 8),
                           Chip(
                             label: Text(
-                              '${tipo.titulo} (demo)',
+                              sessao.ehAutenticado
+                                  ? tipo.titulo
+                                  : (sessao.ehVisitante
+                                      ? 'Visitante'
+                                      : '${tipo.titulo} (demo)'),
                             ),
                           ),
                         ],
@@ -199,11 +231,18 @@ class ProfileView extends StatelessWidget {
 
             const SizedBox(height: 20),
 
-            if (!sessao.ehVisitante)
+            if (sessao.podeEditarPerfil)
               _opcao(
                 Icons.person_outline,
                 'Dados pessoais',
                     () => _editarPerfil(context),
+              ),
+
+            if (sessao.ehAutenticado)
+              _opcao(
+                Icons.verified_user_outlined,
+                'Validar sessão na API',
+                    () => _atualizarSessao(context),
               ),
 
             _opcao(
@@ -212,20 +251,24 @@ class ProfileView extends StatelessWidget {
               onFavoritosPressed,
             ),
 
-            if (sessao.ehComerciante)
+            if (sessao.podeAcessarAreaComerciante)
               _opcao(
                 Icons.storefront_outlined,
-                'Meus negócios (demo)',
+                sessao.ehAutenticado
+                    ? 'Meus negócios'
+                    : 'Meus negócios (demo)',
                     () => _abrir(
                   context,
                   const MerchantDashboardView(),
                 ),
               ),
 
-            if (sessao.ehAdministrador)
+            if (sessao.podeAcessarAreaAdmin)
               _opcao(
                 Icons.admin_panel_settings_outlined,
-                'Painel administrativo (demo)',
+                sessao.ehAutenticado
+                    ? 'Painel administrativo'
+                    : 'Painel administrativo (demo)',
                     () => _abrir(
                   context,
                   const AdminDemoView(),
@@ -263,8 +306,8 @@ class ProfileView extends StatelessWidget {
             _opcao(
               Icons.switch_account_outlined,
               sessao.ehVisitante
-                  ? 'Entrar ou selecionar conta'
-                  : 'Trocar conta de teste',
+                  ? 'Entrar ou criar conta'
+                  : 'Trocar conta',
                   () => _abrir(
                 context,
                 const LoginView(),
@@ -274,19 +317,23 @@ class ProfileView extends StatelessWidget {
             if (!sessao.ehVisitante)
               _opcao(
                 Icons.logout,
-                'Sair da demonstração',
+                sessao.ehAutenticado
+                    ? 'Sair da conta'
+                    : 'Sair da demonstração',
                     () => _sair(context),
               ),
 
             const SizedBox(height: 16),
 
-            const Text(
-              'Os acessos e as permissões desta '
-                  'versão são fictícios. O aplicativo '
-                  'ainda não possui autenticação '
-                  'ou persistência em servidor.',
+            Text(
+              sessao.ehAutenticado
+                  ? 'Sessão autenticada via API com token seguro '
+                      'e permissões aplicadas ao perfil ${tipo.titulo}.'
+                  : 'Os acessos demonstrativos são fictícios. '
+                      'Entre com uma conta cadastrada na API '
+                      'para usar autenticação real.',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 12,
                 color: Color(0xFF78645C),
               ),

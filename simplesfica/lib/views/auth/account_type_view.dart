@@ -145,9 +145,8 @@ class AccountTypeView extends StatelessWidget {
             const SizedBox(height: 16),
 
             const Text(
-              'Esta escolha define o fluxo de '
-                  'cadastro demonstrativo. Nenhuma '
-                  'permissão de acesso será concedida.',
+              'Esta escolha define o tipo de conta que será '
+                  'criado na plataforma e suas permissões de acesso.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
