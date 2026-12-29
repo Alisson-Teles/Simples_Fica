@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../models/auth_models.dart';
 import 'api_client.dart';
 
@@ -7,60 +9,66 @@ class AuthApi {
   AuthApi(this._apiClient);
 
   Future<AuthResponse> registrar(RegistrarRequest request) async {
-    final json = await _apiClient.postJson(
-      'api/auth/registrar',
+    final response = await _apiClient.post(
+      '/api/auth/registrar',
       body: request.toJson(),
     );
 
-    if (json is! Map<String, dynamic>) {
-      throw const ApiException(
-        message: 'Resposta inesperada ao cadastrar usuário.',
-      );
-    }
-
     try {
+      final json = jsonDecode(utf8.decode(response.bodyBytes));
+
+      if (json is! Map<String, dynamic>) {
+        throw const ApiException(
+          message: 'Resposta inesperada ao cadastrar usuário.',
+        );
+      }
+
       return AuthResponse.fromJson(json);
-    } on FormatException catch (e) {
-      throw ApiException(message: e.message);
+    } on FormatException catch (error) {
+      throw ApiException(message: error.message);
     }
   }
 
   Future<AuthResponse> login(LoginRequest request) async {
-    final json = await _apiClient.postJson(
-      'api/auth/login',
+    final response = await _apiClient.post(
+      '/api/auth/login',
       body: request.toJson(),
     );
 
-    if (json is! Map<String, dynamic>) {
-      throw const ApiException(
-        message: 'Resposta inesperada ao realizar login.',
-      );
-    }
-
     try {
+      final json = jsonDecode(utf8.decode(response.bodyBytes));
+
+      if (json is! Map<String, dynamic>) {
+        throw const ApiException(
+          message: 'Resposta inesperada ao realizar login.',
+        );
+      }
+
       return AuthResponse.fromJson(json);
-    } on FormatException catch (e) {
-      throw ApiException(message: e.message);
+    } on FormatException catch (error) {
+      throw ApiException(message: error.message);
     }
   }
 
   Future<UsuarioApi> me({String? tokenOverride}) async {
-    final json = await _apiClient.getJson(
-      'api/auth/me',
-      autenticado: true,
+    final response = await _apiClient.get(
+      '/api/auth/me',
+      authenticated: true,
       tokenOverride: tokenOverride,
     );
 
-    if (json is! Map<String, dynamic>) {
-      throw const ApiException(
-        message: 'Resposta inesperada ao consultar o usuário autenticado.',
-      );
-    }
-
     try {
+      final json = jsonDecode(utf8.decode(response.bodyBytes));
+
+      if (json is! Map<String, dynamic>) {
+        throw const ApiException(
+          message: 'Resposta inesperada ao consultar o usuário autenticado.',
+        );
+      }
+
       return UsuarioApi.fromJson(json);
-    } on FormatException catch (e) {
-      throw ApiException(message: e.message);
+    } on FormatException catch (error) {
+      throw ApiException(message: error.message);
     }
   }
 }

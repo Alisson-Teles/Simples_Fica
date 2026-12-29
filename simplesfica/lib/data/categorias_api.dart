@@ -1,5 +1,7 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+
+import '../models/auth_models.dart';
+import 'api_client.dart';
 
 class CategoriaApi {
   final int id;
@@ -8,27 +10,35 @@ class CategoriaApi {
   const CategoriaApi({required this.id, required this.nome});
 }
 
-Future<List<CategoriaApi>> buscarCategorias() async {
-  const baseUrl = String.fromEnvironment('API_BASE_URL');
+// Retrieves categories using the shared HTTP client.
+Future<List<CategoriaApi>> buscarCategorias(ApiClient apiClient) async {
+  final response = await apiClient.get('/api/categorias');
 
-  if (baseUrl.isEmpty) {
-    throw StateError('API_BASE_URL não foi configurada.');
-  }
+  try {
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
 
-  final url = Uri.parse(baseUrl).resolve('/api/categorias');
-  final resposta = await http.get(url).timeout(const Duration(seconds: 10));
+    // Validates the response structure.
+    if (decoded is! List) {
+      throw const ApiException(
+        message: 'Formato inválido na resposta de categorias.',
+      );
+    }
 
-  if (resposta.statusCode != 200) {
-    throw http.ClientException('Erro HTTP ${resposta.statusCode}', url);
-  }
+    return decoded.map<CategoriaApi>((item) {
+      // Validates each category and its required fields.
+      if (item is! Map<String, dynamic> ||
+          item['id'] is! int ||
+          item['nome'] is! String) {
+        throw const ApiException(
+          message: 'Dados inválidos na resposta de categorias.',
+        );
+      }
 
-  final lista = jsonDecode(utf8.decode(resposta.bodyBytes)) as List<dynamic>;
-
-  return lista.map((item) {
-    final dados = item as Map<String, dynamic>;
-    return CategoriaApi(
-      id: dados['id'] as int,
-      nome: dados['nome'] as String,
+      return CategoriaApi(id: item['id'] as int, nome: item['nome'] as String);
+    }).toList();
+  } on FormatException {
+    throw const ApiException(
+      message: 'Não foi possível interpretar a resposta de categorias.',
     );
-  }).toList();
+  }
 }

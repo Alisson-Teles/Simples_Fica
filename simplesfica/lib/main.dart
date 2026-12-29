@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 
@@ -16,16 +17,34 @@ class SimplesFicaApp extends StatefulWidget {
   const SimplesFicaApp({super.key});
 
   @override
-  State<SimplesFicaApp> createState() =>
-      _SimplesFicaAppState();
+  State<SimplesFicaApp> createState() => _SimplesFicaAppState();
 }
 
-class _SimplesFicaAppState
-    extends State<SimplesFicaApp> {
+class _SimplesFicaAppState extends State<SimplesFicaApp>
+    with WidgetsBindingObserver {
   final AppSession _sessao = AppSession();
 
   @override
+  void initState() {
+    super.initState();
+
+    // Registers the application lifecycle observer.
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Revalidates the session when the app returns to the foreground.
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_sessao.validateSessionExpiration());
+    }
+  }
+
+  @override
   void dispose() {
+    // Removes the application lifecycle observer.
+    WidgetsBinding.instance.removeObserver(this);
+
     _sessao.dispose();
     super.dispose();
   }

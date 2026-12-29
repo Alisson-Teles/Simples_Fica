@@ -5,10 +5,7 @@ class ApiException implements Exception {
   final int? statusCode;
   final String message;
 
-  const ApiException({
-    this.statusCode,
-    required this.message,
-  });
+  const ApiException({this.statusCode, required this.message});
 
   bool get isUnauthorized => statusCode == 401;
   bool get isForbidden => statusCode == 403;
@@ -47,7 +44,14 @@ class UsuarioApi {
     final tipoRaw = json['tipo'];
     final statusRaw = json['status'];
 
-    if (idRaw == null || nomeRaw is! String || emailRaw is! String) {
+    if ((idRaw is! int && idRaw is! String) ||
+        idRaw.toString().trim().isEmpty ||
+        nomeRaw is! String ||
+        nomeRaw.trim().isEmpty ||
+        emailRaw is! String ||
+        emailRaw.trim().isEmpty ||
+        statusRaw is! String ||
+        statusRaw.trim().isEmpty) {
       throw const FormatException(
         'Resposta de usuário inválida retornada pela API.',
       );
@@ -59,7 +63,7 @@ class UsuarioApi {
       email: emailRaw.trim(),
       telefone: telefoneRaw is String ? telefoneRaw.trim() : '',
       tipo: parseTipoUsuario(tipoRaw),
-      status: statusRaw is String ? statusRaw.trim() : 'Ativo',
+      status: statusRaw.trim(),
     );
   }
 }
@@ -133,16 +137,10 @@ class LoginRequest {
   final String email;
   final String senha;
 
-  const LoginRequest({
-    required this.email,
-    required this.senha,
-  });
+  const LoginRequest({required this.email, required this.senha});
 
   Map<String, dynamic> toJson() {
-    return {
-      'email': email.trim().toLowerCase(),
-      'senha': senha,
-    };
+    return {'email': email.trim().toLowerCase(), 'senha': senha};
   }
 }
 

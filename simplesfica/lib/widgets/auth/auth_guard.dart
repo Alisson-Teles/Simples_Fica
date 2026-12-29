@@ -11,6 +11,7 @@ class AuthGuard extends StatelessWidget {
   final String titulo;
   final String? mensagemNegado;
   final Widget child;
+  final int? sessionVersion;
 
   const AuthGuard({
     super.key,
@@ -19,6 +20,7 @@ class AuthGuard extends StatelessWidget {
     required this.child,
     this.exigirAutenticacaoReal = false,
     this.mensagemNegado,
+    this.sessionVersion,
   });
 
   @override
@@ -28,22 +30,23 @@ class AuthGuard extends StatelessWidget {
         ? sessao.temPermissaoAutenticada(perfisPermitidos)
         : sessao.temPermissao(perfisPermitidos);
 
-    if (permitido) {
+    if (permitido &&
+        (sessionVersion == null || sessionVersion == sessao.sessionVersion)) {
       return child;
     }
 
-    final aviso = sessao.ehVisitante
+    final aviso = permitido
+        ? 'A sessão mudou. Abra esta tela novamente.'
+        : sessao.ehVisitante
         ? 'Você precisa entrar com uma conta autorizada para acessar esta área.'
         : (exigirAutenticacaoReal && !sessao.ehAutenticado
-            ? 'Esta área exige login autenticado na API.'
-            : (mensagemNegado ??
-                'Seu perfil (${sessao.tipoAcesso.titulo}) não tem permissão para acessar esta área.'));
+              ? 'Esta área exige login autenticado na API.'
+              : (mensagemNegado ??
+                    'Seu perfil (${sessao.tipoAcesso.titulo}) não tem permissão para acessar esta área.'));
 
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: Text(titulo),
-      ),
+      appBar: AppBar(title: Text(titulo)),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -60,7 +63,9 @@ class AuthGuard extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    sessao.ehVisitante ? 'Acesso restrito' : 'Permissão insuficiente',
+                    sessao.ehVisitante
+                        ? 'Acesso restrito'
+                        : 'Permissão insuficiente',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 22,
@@ -69,19 +74,14 @@ class AuthGuard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Text(
-                    aviso,
-                    textAlign: TextAlign.center,
-                  ),
+                  Text(aviso, textAlign: TextAlign.center),
                   const SizedBox(height: 24),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       onPressed: () {
                         Navigator.of(context).pushAndRemoveUntil(
-                          MaterialPageRoute(
-                            builder: (_) => const LoginView(),
-                          ),
+                          MaterialPageRoute(builder: (_) => const LoginView()),
                           (route) => false,
                         );
                       },
@@ -104,4 +104,20 @@ class AuthGuard extends StatelessWidget {
       ),
     );
   }
+}
+
+// Capture the originating account before opening a route or dialog.
+WidgetBuilder protectedBuilder(
+  BuildContext context,
+  Set<TipoAcessoDemo> roles,
+  String title,
+  WidgetBuilder builder,
+) {
+  final version = AppScope.of(context).sessionVersion;
+  return (routeContext) => AuthGuard(
+    sessionVersion: version,
+    perfisPermitidos: roles,
+    titulo: title,
+    child: Builder(builder: builder),
+  );
 }

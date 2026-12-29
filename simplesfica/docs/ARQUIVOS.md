@@ -1,0 +1,48 @@
+# Arquivos alterados ou incluídos
+
+Comparação com o pacote original, ignorando diferenças de fim de linha. Inclui ajustes de formatação.
+
+- `README.md`
+- `android/app/src/main/AndroidManifest.xml`
+- `docs/ARQUIVOS.md`
+- `docs/F4_F5.md`
+- `lib/data/api_client.dart`
+- `lib/data/token_storage.dart`
+- `lib/models/auth_models.dart`
+- `lib/state/admin_demo_state.dart`
+- `lib/state/app_session.dart`
+- `lib/views/account/edit_profile_view.dart`
+- `lib/views/account/profile_view.dart`
+- `lib/views/admin/admin_dashboard_view.dart`
+- `lib/views/admin/admin_demo_view.dart`
+- `lib/views/admin/ads_management_view.dart`
+- `lib/views/admin/audit_logs_view.dart`
+- `lib/views/admin/business_management_view.dart`
+- `lib/views/admin/financial_overview_view.dart`
+- `lib/views/admin/reports_view.dart`
+- `lib/views/admin/users_management_view.dart`
+- `lib/views/auth/login_view.dart`
+- `lib/views/merchant/advertising_view.dart`
+- `lib/views/merchant/business_preview_view.dart`
+- `lib/views/merchant/business_registration_view.dart`
+- `lib/views/merchant/edit_business_view.dart`
+- `lib/views/merchant/merchant_dashboard_view.dart`
+- `lib/views/merchant/offering_form_view.dart`
+- `lib/views/merchant/offerings_view.dart`
+- `lib/views/merchant/sales_view.dart`
+- `lib/views/merchant/subscription_view.dart`
+- `lib/views/public/explore_view.dart`
+- `lib/widgets/auth/auth_guard.dart`
+- `test/admin_business_metrics_test.dart`
+- `test/admin_dashboard_metrics_test.dart`
+- `test/api_loopback_test.dart`
+- `test/auth_session_test.dart`
+- `test/catalogo_integrado_test.dart`
+- `test/demo_access_test.dart`
+- `test/favoritos_por_conta_test.dart`
+- `test/merchant_state_test.dart`
+- `test/session_security_test.dart`
+- `test/widget_test.dart`
+- `tool/api_smoke_test.dart`
+- `tool/demo_disabled_test.dart`
+- `tool/validate_api.ps1`

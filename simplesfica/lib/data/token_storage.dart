@@ -1,10 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 abstract class TokenStorage {
-  Future<void> saveSession({
-    required String token,
-    DateTime? expiraEm,
-  });
+  Future<void> saveSession({required String token, DateTime? expiraEm});
 
   Future<String?> readToken();
 
@@ -20,14 +17,12 @@ class SecureTokenStorage implements TokenStorage {
   final FlutterSecureStorage _storage;
 
   SecureTokenStorage({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   @override
-  Future<void> saveSession({
-    required String token,
-    DateTime? expiraEm,
-  }) async {
-    await _storage.write(key: _keyToken, value: token);
+  Future<void> saveSession({required String token, DateTime? expiraEm}) async {
+    // Publish the token last so a partial write cannot reuse a previous expiry.
+    await _storage.delete(key: _keyToken);
     if (expiraEm != null) {
       await _storage.write(
         key: _keyExpiraEm,
@@ -36,6 +31,7 @@ class SecureTokenStorage implements TokenStorage {
     } else {
       await _storage.delete(key: _keyExpiraEm);
     }
+    await _storage.write(key: _keyToken, value: token);
   }
 
   @override
@@ -64,10 +60,7 @@ class InMemoryTokenStorage implements TokenStorage {
   DateTime? _expiraEm;
 
   @override
-  Future<void> saveSession({
-    required String token,
-    DateTime? expiraEm,
-  }) async {
+  Future<void> saveSession({required String token, DateTime? expiraEm}) async {
     _token = token;
     _expiraEm = expiraEm?.toUtc();
   }

@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../models/conta_demo.dart';
@@ -19,9 +18,7 @@ class AdminDemoView extends StatelessWidget {
       titulo: 'Administração',
       mensagemNegado:
           'Apenas contas com perfil Administrador podem abrir este painel.',
-      child: AdminDashboardView(
-        estado: sessao.administracao,
-      ),
+      child: AdminDashboardView(estado: sessao.administracao),
     );
   }
 }

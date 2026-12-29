@@ -1,5 +1,5 @@
-
 import 'package:flutter/material.dart';
+
 import '../../data/categorias_api.dart';
 import '../../models/detalhes_estabelecimento.dart';
 import '../../models/estabelecimento.dart';
@@ -43,52 +43,39 @@ class _ExploreViewState extends State<ExploreView> {
   }
 
   List<Estabelecimento> _filtrar(AppSession sessao) {
-    final busca = _buscaController.text
-        .trim()
-        .toLowerCase();
+    final busca = _buscaController.text.trim().toLowerCase();
 
-    final cidade = _cidadeController.text
-        .trim()
-        .toLowerCase();
+    final cidade = _cidadeController.text.trim().toLowerCase();
 
-    final resultados =
-    sessao.estabelecimentosPublicos.where((e) {
+    final resultados = sessao.estabelecimentosPublicos.where((e) {
       final detalhes = sessao.detalhesPorId(e.id);
 
-      final tipoAtuacao = detalhes?.tipoAtuacao ??
-          TipoAtuacao.semOfertas;
+      final tipoAtuacao = detalhes?.tipoAtuacao ?? TipoAtuacao.semOfertas;
 
       final textoCorresponde =
           e.nome.toLowerCase().contains(busca) ||
-              e.descricao.toLowerCase().contains(busca) ||
-              e.categoria.toLowerCase().contains(busca) ||
-              (detalhes?.ofertas.any(
-                    (oferta) =>
-                oferta.ativo &&
-                    oferta.nome.toLowerCase().contains(busca),
+          e.descricao.toLowerCase().contains(busca) ||
+          e.categoria.toLowerCase().contains(busca) ||
+          (detalhes?.ofertas.any(
+                (oferta) =>
+                    oferta.ativo && oferta.nome.toLowerCase().contains(busca),
               ) ??
-                  false);
+              false);
 
       final categoriaCorresponde =
-          _categoria == 'Todas' ||
-              e.categoria == _categoria;
+          _categoria == 'Todas' || e.categoria == _categoria;
 
       final cidadeCorresponde =
-          cidade.isEmpty ||
-              e.cidade.toLowerCase().contains(cidade);
+          cidade.isEmpty || e.cidade.toLowerCase().contains(cidade);
 
-      final tipoCorresponde =
-          _tipo == 'Todos' ||
-              tipoAtuacao.rotulo == _tipo;
+      final tipoCorresponde = _tipo == 'Todos' || tipoAtuacao.rotulo == _tipo;
 
-      final avaliacaoCorresponde =
-          e.avaliacao >= _avaliacaoMinima;
+      final avaliacaoCorresponde = e.avaliacao >= _avaliacaoMinima;
 
       // Negócios locais ainda não têm horários
       // estruturados para calcular aberto agora.
       final abertoCorresponde =
-          !_somenteAbertos ||
-              (!sessao.ehNegocioLocal(e.id) && e.aberto);
+          !_somenteAbertos || (!sessao.ehNegocioLocal(e.id) && e.aberto);
 
       return textoCorresponde &&
           categoriaCorresponde &&
@@ -99,19 +86,13 @@ class _ExploreViewState extends State<ExploreView> {
     }).toList();
 
     if (_ordenacao == 'Melhor avaliação') {
-      resultados.sort(
-            (a, b) => b.avaliacao.compareTo(a.avaliacao),
-      );
+      resultados.sort((a, b) => b.avaliacao.compareTo(a.avaliacao));
     } else if (_ordenacao == 'Ordem alfabética') {
-      resultados.sort(
-            (a, b) => a.nome.compareTo(b.nome),
-      );
+      resultados.sort((a, b) => a.nome.compareTo(b.nome));
     } else {
       resultados.sort((a, b) {
-        final aSemDistancia =
-        sessao.ehNegocioLocal(a.id);
-        final bSemDistancia =
-        sessao.ehNegocioLocal(b.id);
+        final aSemDistancia = sessao.ehNegocioLocal(a.id);
+        final bSemDistancia = sessao.ehNegocioLocal(b.id);
 
         if (aSemDistancia != bSemDistancia) {
           return aSemDistancia ? 1 : -1;
@@ -124,30 +105,14 @@ class _ExploreViewState extends State<ExploreView> {
     return resultados;
   }
 
-  void _limparFiltros() {
-    setState(() {
-      _buscaController.clear();
-      _cidadeController.clear();
-      _categoria = 'Todas';
-      _tipo = 'Todos';
-      _ordenacao = 'Mais perto';
-      _avaliacaoMinima = 0;
-      _somenteAbertos = false;
-    });
-  }
-
   Future<void> _abrirFiltros(AppSession sessao) async {
     List<String> categorias;
 
     try {
-      final categoriasApi = await buscarCategorias();
-
+      final categoriasApi = await buscarCategorias(sessao.apiClient);
       if (!mounted) return;
 
-      categorias = {
-        'Todas',
-        ...categoriasApi.map((c) => c.nome),
-      }.toList();
+      categorias = {'Todas', ...categoriasApi.map((c) => c.nome)}.toList();
 
       if (!categorias.contains(_categoria)) {
         setState(() => _categoria = 'Todas');
@@ -157,9 +122,7 @@ class _ExploreViewState extends State<ExploreView> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Não foi possível carregar as categorias.',
-          ),
+          content: Text('Não foi possível carregar as categorias.'),
         ),
       );
 
@@ -184,15 +147,12 @@ class _ExploreViewState extends State<ExploreView> {
                   20,
                   8,
                   20,
-                  MediaQuery.viewInsetsOf(modalContext)
-                      .bottom +
-                      20,
+                  MediaQuery.viewInsetsOf(modalContext).bottom + 20,
                 ),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
@@ -313,7 +273,7 @@ class _ExploreViewState extends State<ExploreView> {
                       const SizedBox(height: 12),
                       Text(
                         'Avaliação mínima: '
-                            '${_avaliacaoMinima.toStringAsFixed(1)}',
+                        '${_avaliacaoMinima.toStringAsFixed(1)}',
                       ),
                       Slider(
                         value: _avaliacaoMinima,
@@ -321,17 +281,14 @@ class _ExploreViewState extends State<ExploreView> {
                         max: 5,
                         divisions: 10,
                         onChanged: (v) {
-                          atualizar(
-                                () => _avaliacaoMinima = v,
-                          );
+                          atualizar(() => _avaliacaoMinima = v);
                         },
                       ),
                       const SizedBox(height: 16),
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton(
-                          onPressed: () =>
-                              Navigator.pop(modalContext),
+                          onPressed: () => Navigator.pop(modalContext),
                           child: const Text('Ver resultados'),
                         ),
                       ),
@@ -348,11 +305,7 @@ class _ExploreViewState extends State<ExploreView> {
 
   void _abrirDetalhes(Estabelecimento e) {
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => BusinessDetailView(
-          estabelecimento: e,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => BusinessDetailView(estabelecimento: e)),
     );
   }
 
@@ -363,16 +316,13 @@ class _ExploreViewState extends State<ExploreView> {
 
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: const Text('Explorar'),
-      ),
+      appBar: AppBar(title: const Text('Explorar')),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'Encontre perto de você',
@@ -398,8 +348,7 @@ class _ExploreViewState extends State<ExploreView> {
                     ),
                     const SizedBox(width: 10),
                     IconButton.filled(
-                      onPressed: () =>
-                          _abrirFiltros(sessao),
+                      onPressed: () => _abrirFiltros(sessao),
                       icon: const Icon(Icons.tune),
                       tooltip: 'Filtros',
                     ),
@@ -408,7 +357,7 @@ class _ExploreViewState extends State<ExploreView> {
                 const SizedBox(height: 12),
                 Text(
                   '${resultados.length} opção(ões) '
-                      'encontrada(s)',
+                  'encontrada(s)',
                 ),
               ],
             ),
@@ -416,28 +365,26 @@ class _ExploreViewState extends State<ExploreView> {
           Expanded(
             child: resultados.isEmpty
                 ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Nenhum estabelecimento '
-                      'disponível com esses filtros.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            )
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'Nenhum estabelecimento '
+                        'disponível com esses filtros.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
                 : ListView.builder(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16,
-              ),
-              itemCount: resultados.length,
-              itemBuilder: (context, index) {
-                final e = resultados[index];
-                return EstabelecimentoCard(
-                  estabelecimento: e,
-                  onTap: () => _abrirDetalhes(e),
-                );
-              },
-            ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: resultados.length,
+                    itemBuilder: (context, index) {
+                      final e = resultados[index];
+                      return EstabelecimentoCard(
+                        estabelecimento: e,
+                        onTap: () => _abrirDetalhes(e),
+                      );
+                    },
+                  ),
           ),
         ],
       ),

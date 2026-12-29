@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/auth_models.dart';
@@ -8,106 +9,161 @@ import '../models/auth_models.dart';
 typedef TokenProvider = String? Function();
 typedef UnauthorizedCallback = FutureOr<void> Function(String message);
 
+// Centralizes HTTP communication with the API.
 class ApiClient {
+  static const String _defaultBaseUrl = String.fromEnvironment('API_BASE_URL');
+
+  static const Duration _defaultTimeout = Duration(seconds: 10);
+
   final String _baseUrl;
   final http.Client _client;
+
   final Duration timeout;
   final TokenProvider? tokenProvider;
+  final int Function()? sessionVersion;
+  final bool Function()? allowAuthentication;
   final UnauthorizedCallback? onUnauthorized;
 
+  // Allows dependency injection and custom configuration.
   ApiClient({
     String? baseUrl,
     http.Client? client,
-    this.timeout = const Duration(seconds: 10),
+    this.timeout = _defaultTimeout,
     this.tokenProvider,
+    this.sessionVersion,
+    this.allowAuthentication,
     this.onUnauthorized,
-  })  : _baseUrl = baseUrl ?? const String.fromEnvironment('API_BASE_URL'),
-        _client = client ?? http.Client();
+  }) : _baseUrl = baseUrl ?? _defaultBaseUrl,
+       _client = client ?? http.Client();
 
-  Uri _buildUri(String path) {
-    final trimmed = _baseUrl.trim();
-    if (trimmed.isEmpty) {
-      throw const ApiException(
-        message: 'API_BASE_URL não foi configurada.',
-      );
+  // Builds and validates the complete endpoint URL.
+  Uri _buildUri(String endpoint) {
+    final trimmedBaseUrl = _baseUrl.trim();
+
+    if (trimmedBaseUrl.isEmpty) {
+      throw StateError('API_BASE_URL não foi configurada.');
     }
 
-    final normalizedBase = trimmed.endsWith('/') ? trimmed : '$trimmed/';
-    final normalizedPath = path.startsWith('/') ? path.substring(1) : path;
-    return Uri.parse(normalizedBase).resolve(normalizedPath);
+    final baseUri = Uri.parse(trimmedBaseUrl);
+
+    // Validates the protocol, host and user information.
+    if ((baseUri.scheme != 'https' && baseUri.scheme != 'http') ||
+        baseUri.host.isEmpty ||
+        baseUri.userInfo.isNotEmpty ||
+        baseUri.hasQuery ||
+        baseUri.hasFragment) {
+      throw StateError('Endereço base da API inválido.');
+    }
+
+    // Requires HTTPS in production builds.
+    if (kReleaseMode && baseUri.scheme != 'https') {
+      throw StateError('A API deve utilizar HTTPS em produção.');
+    }
+
+    final endpointUri = Uri.parse(endpoint);
+
+    // Rejects absolute URLs and external authorities.
+    if (endpointUri.hasScheme ||
+        endpointUri.hasAuthority ||
+        endpointUri.hasFragment ||
+        endpoint.contains('\\')) {
+      throw ArgumentError('O endpoint deve ser um caminho relativo à API.');
+    }
+
+    final requestUri = baseUri.resolveUri(endpointUri);
+
+    // Ensures the request remains within the configured origin.
+    if (requestUri.scheme != baseUri.scheme ||
+        requestUri.host != baseUri.host ||
+        requestUri.port != baseUri.port) {
+      throw ArgumentError('Destino da requisição não autorizado.');
+    }
+
+    return requestUri;
   }
 
-  Map<String, String> _headers({
-    required bool autenticado,
+  // Builds the HTTP headers and adds authentication when required.
+  Map<String, String> _buildHeaders({
+    required bool authenticated,
     String? tokenOverride,
-    bool comCorpoJson = false,
   }) {
     final headers = <String, String>{
       'Accept': 'application/json',
+      'Content-Type': 'application/json',
     };
 
-    if (comCorpoJson) {
-      headers['Content-Type'] = 'application/json';
-    }
-
-    if (autenticado) {
-      final token = tokenOverride ?? tokenProvider?.call();
-      if (token != null && token.trim().isNotEmpty) {
-        headers['Authorization'] = 'Bearer ${token.trim()}';
+    if (authenticated) {
+      // Even an explicit token must not turn a demo into an API session.
+      if (allowAuthentication?.call() == false) {
+        throw const ApiException(
+          statusCode: 403,
+          message: 'Autenticação indisponível neste modo.',
+        );
       }
+      final token = tokenOverride ?? tokenProvider?.call();
+
+      if (token == null || token.trim().isEmpty) {
+        throw const ApiException(
+          statusCode: 401,
+          message: 'Autenticação necessária.',
+        );
+      }
+
+      headers['Authorization'] = 'Bearer ${token.trim()}';
     }
 
     return headers;
   }
 
-  Future<dynamic> getJson(
-    String path, {
-    bool autenticado = false,
+  // Executes HTTP requests using a single communication flow.
+  Future<http.Response> _sendRequest(
+    String method,
+    String endpoint, {
+    Object? body,
+    bool authenticated = false,
     String? tokenOverride,
   }) async {
-    final uri = _buildUri(path);
-    final response = await _executar(() {
-      return _client
-          .get(
-            uri,
-            headers: _headers(
-              autenticado: autenticado,
-              tokenOverride: tokenOverride,
-            ),
-          )
-          .timeout(timeout);
-    });
-
-    return _processarResposta(response, notificarNaoAutorizado: autenticado);
-  }
-
-  Future<dynamic> postJson(
-    String path, {
-    required Map<String, dynamic> body,
-    bool autenticado = false,
-    String? tokenOverride,
-  }) async {
-    final uri = _buildUri(path);
-    final response = await _executar(() {
-      return _client
-          .post(
-            uri,
-            headers: _headers(
-              autenticado: autenticado,
-              tokenOverride: tokenOverride,
-              comCorpoJson: true,
-            ),
-            body: jsonEncode(body),
-          )
-          .timeout(timeout);
-    });
-
-    return _processarResposta(response, notificarNaoAutorizado: autenticado);
-  }
-
-  Future<http.Response> _executar(Future<http.Response> Function() req) async {
     try {
-      return await req();
+      final version = sessionVersion?.call();
+      final uri = _buildUri(endpoint);
+
+      final request = http.Request(method, uri);
+
+      // Prevents automatic redirects to unintended destinations.
+      request.followRedirects = false;
+
+      request.headers.addAll(
+        _buildHeaders(
+          authenticated: authenticated,
+          tokenOverride: tokenOverride,
+        ),
+      );
+
+      if (method == 'POST' || method == 'PUT') {
+        request.body = jsonEncode(body);
+      }
+
+      final response = await _client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(timeout);
+
+      // A delayed 401 must never invalidate a newer session.
+      if (authenticated && version != sessionVersion?.call()) {
+        throw const ApiException(
+          message: 'A sessão mudou durante a requisição.',
+        );
+      }
+      await _validateResponse(
+        response,
+        authenticated:
+            authenticated &&
+            (sessionVersion == null ||
+                tokenOverride == null ||
+                tokenOverride == tokenProvider?.call()),
+      );
+
+      return response;
     } on TimeoutException {
       throw const ApiException(
         message: 'Tempo limite esgotado ao conectar com a API.',
@@ -116,77 +172,157 @@ class ApiClient {
       throw const ApiException(
         message: 'Não foi possível conectar ao servidor.',
       );
+    } on StateError catch (error) {
+      throw ApiException(message: error.message.toString());
+    } on ArgumentError {
+      throw const ApiException(
+        message: 'Destino da requisição não autorizado.',
+      );
+    } on FormatException {
+      throw const ApiException(
+        message: 'Formato de dados ou endereço da API inválido.',
+      );
     }
   }
 
-  Future<dynamic> _processarResposta(
-    http.Response response, {
-    required bool notificarNaoAutorizado,
-  }) async {
-    final status = response.statusCode;
-    final bodyText =
-        response.bodyBytes.isEmpty ? '' : utf8.decode(response.bodyBytes);
-
-    if (status >= 200 && status < 300) {
-      if (bodyText.trim().isEmpty) return null;
-      return jsonDecode(bodyText);
-    }
-
-    final mensagem = _extrairMensagemErro(status, bodyText);
-
-    if (status == 401 && notificarNaoAutorizado && onUnauthorized != null) {
-      await onUnauthorized!(mensagem);
-    }
-
-    throw ApiException(
-      statusCode: status,
-      message: mensagem,
+  // Retrieves information from the API.
+  Future<http.Response> get(
+    String endpoint, {
+    bool authenticated = false,
+    String? tokenOverride,
+  }) {
+    return _sendRequest(
+      'GET',
+      endpoint,
+      authenticated: authenticated,
+      tokenOverride: tokenOverride,
     );
   }
 
-  String _extrairMensagemErro(int status, String bodyText) {
+  // Sends information to the API.
+  Future<http.Response> post(
+    String endpoint, {
+    Object? body,
+    bool authenticated = false,
+    String? tokenOverride,
+  }) {
+    return _sendRequest(
+      'POST',
+      endpoint,
+      body: body,
+      authenticated: authenticated,
+      tokenOverride: tokenOverride,
+    );
+  }
+
+  // Updates existing information.
+  Future<http.Response> put(
+    String endpoint, {
+    Object? body,
+    bool authenticated = false,
+    String? tokenOverride,
+  }) {
+    return _sendRequest(
+      'PUT',
+      endpoint,
+      body: body,
+      authenticated: authenticated,
+      tokenOverride: tokenOverride,
+    );
+  }
+
+  // Requests the deletion of a resource.
+  Future<http.Response> delete(
+    String endpoint, {
+    bool authenticated = false,
+    String? tokenOverride,
+  }) {
+    return _sendRequest(
+      'DELETE',
+      endpoint,
+      authenticated: authenticated,
+      tokenOverride: tokenOverride,
+    );
+  }
+
+  // Validates HTTP responses and handles authentication failures.
+  Future<void> _validateResponse(
+    http.Response response, {
+    required bool authenticated,
+  }) async {
+    final statusCode = response.statusCode;
+
+    if (statusCode >= 200 && statusCode < 300) {
+      return;
+    }
+
+    final bodyText = utf8.decode(response.bodyBytes, allowMalformed: true);
+
+    final message = _extractErrorMessage(statusCode, bodyText);
+
+    // Notifies the session only when an authenticated request fails.
+    if (statusCode == 401 && authenticated && onUnauthorized != null) {
+      await onUnauthorized!(message);
+    }
+
+    throw ApiException(statusCode: statusCode, message: message);
+  }
+
+  // Extracts error messages returned by the API.
+  String _extractErrorMessage(int statusCode, String bodyText) {
     if (bodyText.trim().isNotEmpty) {
       try {
         final decoded = jsonDecode(bodyText);
+
         if (decoded is Map<String, dynamic>) {
           final detail = decoded['detail'];
+
           if (detail is String && detail.trim().isNotEmpty) {
             return detail.trim();
           }
 
           final errors = decoded['errors'];
-          if (errors is Map<String, dynamic> && errors.isNotEmpty) {
-            final mensagens = <String>[];
+
+          if (errors is Map<String, dynamic>) {
+            final messages = <String>[];
+
             for (final entry in errors.values) {
               if (entry is List) {
                 for (final item in entry) {
                   if (item is String && item.trim().isNotEmpty) {
-                    mensagens.add(item.trim());
+                    messages.add(item.trim());
                   }
                 }
               }
             }
-            if (mensagens.isNotEmpty) {
-              return mensagens.join(' ');
+
+            if (messages.isNotEmpty) {
+              return messages.join(' ');
             }
           }
 
           final message = decoded['message'];
+
           if (message is String && message.trim().isNotEmpty) {
             return message.trim();
           }
 
           final title = decoded['title'];
+
           if (title is String && title.trim().isNotEmpty) {
             return title.trim();
           }
         }
       } on FormatException {
-        // Corpo não é JSON; usa mensagem padrão pelo status HTTP.
+        // Uses the default message when the body is not JSON.
       }
     }
 
-    switch (status) {
+    if (statusCode >= 300 && statusCode < 400) {
+      return 'Redirecionamento HTTP não autorizado.';
+    }
+
+    switch (statusCode) {
       case 400:
         return 'Dados inválidos. Verifique os campos preenchidos.';
       case 401:
@@ -200,7 +336,12 @@ class ApiClient {
       case 429:
         return 'Muitas tentativas. Aguarde alguns instantes e tente novamente.';
       default:
-        return 'Erro inesperado na API (HTTP $status).';
+        return 'Erro inesperado na API (HTTP $statusCode).';
     }
+  }
+
+  // Releases the resources used by the HTTP client.
+  void close() {
+    _client.close();
   }
 }

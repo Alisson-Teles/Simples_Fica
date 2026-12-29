@@ -1,6 +1,6 @@
-
 import 'package:flutter/foundation.dart';
 
+import '../models/auth_models.dart';
 import '../data/detalhes_mock.dart';
 import '../data/estabelecimentos_mock.dart';
 import '../models/admin_demo_models.dart';
@@ -8,19 +8,31 @@ import '../models/detalhes_estabelecimento.dart';
 import '../models/negocio_demo.dart';
 
 class AdminDemoState extends ChangeNotifier {
+  // Standalone fixtures have no session. Bound states check every write.
+  AdminDemoState({this.canManage, this.canSync});
+  final bool Function()? canManage;
+  final bool Function(int id)? canSync;
+
+  void _authorize([int? id]) {
+    if ((id == null ? canManage?.call() : canSync?.call(id)) == false) {
+      throw const ApiException(
+        statusCode: 403,
+        message: 'Operação não permitida.',
+      );
+    }
+  }
+
   // ======================================
   // ESTABELECIMENTOS
   // ======================================
 
-  late final List<NegocioAdminDemo> _negocios =
-  estabelecimentosMock.map((e) {
+  late final List<NegocioAdminDemo> _negocios = estabelecimentosMock.map((e) {
     return NegocioAdminDemo(
       id: e.id,
       nome: e.nome,
       cidade: e.cidade,
       categoria: e.categoria,
-      tipoAtuacao: detalhesMock[e.id]?.tipoAtuacao ??
-          TipoAtuacao.semOfertas,
+      tipoAtuacao: detalhesMock[e.id]?.tipoAtuacao ?? TipoAtuacao.semOfertas,
       status: e.id == 3
           ? StatusNegocioAdmin.suspenso
           : e.id == 5
@@ -30,8 +42,7 @@ class AdminDemoState extends ChangeNotifier {
     );
   }).toList();
 
-  List<NegocioAdminDemo> get negocios =>
-      List.unmodifiable(_negocios);
+  List<NegocioAdminDemo> get negocios => List.unmodifiable(_negocios);
 
   NegocioAdminDemo? negocioPorId(int id) {
     for (final negocio in _negocios) {
@@ -40,25 +51,19 @@ class AdminDemoState extends ChangeNotifier {
     return null;
   }
 
-  bool negocioVisivel(int id) =>
-      negocioPorId(id)?.visivelPublicamente ?? false;
+  bool negocioVisivel(int id) => negocioPorId(id)?.visivelPublicamente ?? false;
 
-  int get negociosAtivos => _negocios
-      .where((n) => n.status == StatusNegocioAdmin.ativo)
-      .length;
+  int get negociosAtivos =>
+      _negocios.where((n) => n.status == StatusNegocioAdmin.ativo).length;
 
-  int get negociosSuspensos => _negocios
-      .where((n) => n.status == StatusNegocioAdmin.suspenso)
-      .length;
+  int get negociosSuspensos =>
+      _negocios.where((n) => n.status == StatusNegocioAdmin.suspenso).length;
 
-  int get negociosPublicados => _negocios
-      .where((n) => n.visivelPublicamente)
-      .length;
+  int get negociosPublicados =>
+      _negocios.where((n) => n.visivelPublicamente).length;
 
-  void alterarStatusNegocio(
-      int id,
-      StatusNegocioAdmin novoStatus,
-      ) {
+  void alterarStatusNegocio(int id, StatusNegocioAdmin novoStatus) {
+    _authorize();
     final index = _negocios.indexWhere((n) => n.id == id);
     if (index < 0) {
       throw StateError('Negócio não encontrado.');
@@ -77,6 +82,7 @@ class AdminDemoState extends ChangeNotifier {
   }
 
   void alterarPublicacao(int id, bool publicar) {
+    _authorize();
     final index = _negocios.indexWhere((n) => n.id == id);
     if (index < 0) {
       throw StateError('Negócio não encontrado.');
@@ -85,27 +91,18 @@ class AdminDemoState extends ChangeNotifier {
     final anterior = _negocios[index];
     if (anterior.publicado == publicar) return;
 
-    if (publicar &&
-        anterior.status != StatusNegocioAdmin.ativo) {
-      throw StateError(
-        'Ative o estabelecimento antes de publicá-lo.',
-      );
+    if (publicar && anterior.status != StatusNegocioAdmin.ativo) {
+      throw StateError('Ative o estabelecimento antes de publicá-lo.');
     }
 
-    if (publicar &&
-        anterior.tipoAtuacao == TipoAtuacao.semOfertas) {
-      throw StateError(
-        'Cadastre pelo menos uma oferta ativa.',
-      );
+    if (publicar && anterior.tipoAtuacao == TipoAtuacao.semOfertas) {
+      throw StateError('Cadastre pelo menos uma oferta ativa.');
     }
 
-    _negocios[index] = anterior.copyWith(
-      publicado: publicar,
-    );
+    _negocios[index] = anterior.copyWith(publicado: publicar);
 
     _registrarAuditoria(
-      publicar ? 'Publicação aprovada (demo)'
-          : 'Publicação retirada (demo)',
+      publicar ? 'Publicação aprovada (demo)' : 'Publicação retirada (demo)',
       anterior.nome,
     );
     notifyListeners();
@@ -114,9 +111,8 @@ class AdminDemoState extends ChangeNotifier {
   // Atualiza o cadastro administrativo quando
   // o Comerciante cria ou modifica um negócio.
   void sincronizarNegocioComerciante(NegocioDemo negocio) {
-    final index = _negocios.indexWhere(
-          (n) => n.id == negocio.id,
-    );
+    _authorize(negocio.id);
+    final index = _negocios.indexWhere((n) => n.id == negocio.id);
 
     if (index < 0) {
       _negocios.add(
@@ -157,18 +153,14 @@ class AdminDemoState extends ChangeNotifier {
   }
 
   void removerNegocioComerciante(int id) {
-    final index = _negocios.indexWhere(
-          (n) => n.id == id,
-    );
+    _authorize(id);
+    final index = _negocios.indexWhere((n) => n.id == id);
     if (index < 0) return;
 
     final nome = _negocios[index].nome;
     _negocios.removeAt(index);
 
-    _registrarAuditoria(
-      'Cadastro removido pelo comerciante (demo)',
-      nome,
-    );
+    _registrarAuditoria('Cadastro removido pelo comerciante (demo)', nome);
     notifyListeners();
   }
 
@@ -214,30 +206,27 @@ class AdminDemoState extends ChangeNotifier {
     ),
   ];
 
-  List<UsuarioAdminDemo> get usuarios =>
-      List.unmodifiable(_usuarios);
+  List<UsuarioAdminDemo> get usuarios => List.unmodifiable(_usuarios);
 
-  int get clientes =>
-      _usuarios.where((u) => u.perfil == 'Cliente').length;
+  int get clientes => _usuarios.where((u) => u.perfil == 'Cliente').length;
 
-  int get clientesAtivos => _usuarios.where(
-        (u) => u.perfil == 'Cliente' &&
-        u.status == StatusUsuarioAdmin.ativo,
-  ).length;
+  int get clientesAtivos => _usuarios
+      .where(
+        (u) => u.perfil == 'Cliente' && u.status == StatusUsuarioAdmin.ativo,
+      )
+      .length;
 
-  int get clientesInativos => _usuarios.where(
-        (u) => u.perfil == 'Cliente' &&
-        u.status != StatusUsuarioAdmin.ativo,
-  ).length;
+  int get clientesInativos => _usuarios
+      .where(
+        (u) => u.perfil == 'Cliente' && u.status != StatusUsuarioAdmin.ativo,
+      )
+      .length;
 
-  int get comerciantes => _usuarios.where(
-        (u) => u.perfil == 'Comerciante',
-  ).length;
+  int get comerciantes =>
+      _usuarios.where((u) => u.perfil == 'Comerciante').length;
 
-  void alterarStatusUsuario(
-      int id,
-      StatusUsuarioAdmin novoStatus,
-      ) {
+  void alterarStatusUsuario(int id, StatusUsuarioAdmin novoStatus) {
+    _authorize();
     final index = _usuarios.indexWhere((u) => u.id == id);
     if (index < 0) {
       throw StateError('Usuário não encontrado.');
@@ -246,9 +235,7 @@ class AdminDemoState extends ChangeNotifier {
     final anterior = _usuarios[index];
     if (anterior.status == novoStatus) return;
 
-    _usuarios[index] = anterior.copyWith(
-      status: novoStatus,
-    );
+    _usuarios[index] = anterior.copyWith(status: novoStatus);
 
     _registrarAuditoria(
       'Situação de usuário: ${novoStatus.name}',
@@ -299,8 +286,7 @@ class AdminDemoState extends ChangeNotifier {
     ),
   ];
 
-  List<PagamentoAdminDemo> get pagamentos =>
-      List.unmodifiable(_pagamentos);
+  List<PagamentoAdminDemo> get pagamentos => List.unmodifiable(_pagamentos);
 
   double get receitaAprovada => _pagamentos
       .where((p) => p.status == StatusPagamentoAdmin.aprovado)
@@ -337,27 +323,27 @@ class AdminDemoState extends ChangeNotifier {
     ),
   ];
 
-  List<AnuncioAdminDemo> get anuncios =>
-      List.unmodifiable(_anuncios);
+  List<AnuncioAdminDemo> get anuncios => List.unmodifiable(_anuncios);
 
   // Apenas anúncios ativos de negócios visíveis.
-  int get anunciosAtivos => _anuncios.where(
-        (a) => a.status == StatusAnuncioAdmin.ativo &&
-        negocioVisivel(a.negocioId),
-  ).length;
+  int get anunciosAtivos => _anuncios
+      .where(
+        (a) =>
+            a.status == StatusAnuncioAdmin.ativo && negocioVisivel(a.negocioId),
+      )
+      .length;
 
   List<int> get negociosPatrocinados => _anuncios
-      .where((a) =>
-  a.status == StatusAnuncioAdmin.ativo &&
-      negocioVisivel(a.negocioId))
+      .where(
+        (a) =>
+            a.status == StatusAnuncioAdmin.ativo && negocioVisivel(a.negocioId),
+      )
       .map((a) => a.negocioId)
       .toSet()
       .toList();
 
-  void alterarStatusAnuncio(
-      int id,
-      StatusAnuncioAdmin novoStatus,
-      ) {
+  void alterarStatusAnuncio(int id, StatusAnuncioAdmin novoStatus) {
+    _authorize();
     final index = _anuncios.indexWhere((a) => a.id == id);
     if (index < 0) {
       throw StateError('Anúncio não encontrado.');
@@ -366,9 +352,7 @@ class AdminDemoState extends ChangeNotifier {
     final anterior = _anuncios[index];
     if (anterior.status == novoStatus) return;
 
-    _anuncios[index] = anterior.copyWith(
-      status: novoStatus,
-    );
+    _anuncios[index] = anterior.copyWith(status: novoStatus);
 
     _registrarAuditoria(
       'Anúncio alterado para ${novoStatus.name}',
@@ -412,17 +396,13 @@ class AdminDemoState extends ChangeNotifier {
     ),
   ];
 
-  List<DenunciaAdminDemo> get denuncias =>
-      List.unmodifiable(_denuncias);
+  List<DenunciaAdminDemo> get denuncias => List.unmodifiable(_denuncias);
 
-  int get denunciasPendentes => _denuncias.where(
-        (d) => d.status == StatusDenunciaAdmin.pendente,
-  ).length;
+  int get denunciasPendentes =>
+      _denuncias.where((d) => d.status == StatusDenunciaAdmin.pendente).length;
 
-  void alterarStatusDenuncia(
-      int id,
-      StatusDenunciaAdmin novoStatus,
-      ) {
+  void alterarStatusDenuncia(int id, StatusDenunciaAdmin novoStatus) {
+    _authorize();
     final index = _denuncias.indexWhere((d) => d.id == id);
     if (index < 0) {
       throw StateError('Denúncia não encontrada.');
@@ -431,9 +411,7 @@ class AdminDemoState extends ChangeNotifier {
     final anterior = _denuncias[index];
     if (anterior.status == novoStatus) return;
 
-    _denuncias[index] = anterior.copyWith(
-      status: novoStatus,
-    );
+    _denuncias[index] = anterior.copyWith(status: novoStatus);
 
     _registrarAuditoria(
       'Denúncia alterada para ${novoStatus.name}',
@@ -446,14 +424,12 @@ class AdminDemoState extends ChangeNotifier {
   // ATIVIDADE FICTÍCIA
   // ======================================
 
-  late final List<AtividadeAdminDemo> _atividade =
-  List.generate(14, (indice) {
-    final dia = DateTime.now().subtract(
-      Duration(days: 13 - indice),
-    );
+  late final List<AtividadeAdminDemo> _atividade = List.generate(14, (indice) {
+    final dia = DateTime.now().subtract(Duration(days: 13 - indice));
 
     return AtividadeAdminDemo(
-      data: '${dia.day.toString().padLeft(2, '0')}/'
+      data:
+          '${dia.day.toString().padLeft(2, '0')}/'
           '${dia.month.toString().padLeft(2, '0')}',
       visualizacoes: 12 + (indice * 3) % 17,
       contatos: 2 + indice % 6,
@@ -461,8 +437,7 @@ class AdminDemoState extends ChangeNotifier {
     );
   });
 
-  List<AtividadeAdminDemo> get atividade =>
-      List.unmodifiable(_atividade);
+  List<AtividadeAdminDemo> get atividade => List.unmodifiable(_atividade);
 
   // ======================================
   // AUDITORIA
@@ -475,17 +450,13 @@ class AdminDemoState extends ChangeNotifier {
       id: 2,
       acao: 'Anúncio demonstrativo cadastrado',
       entidade: 'Ofertas do mercado',
-      data: DateTime.now().subtract(
-        const Duration(hours: 4),
-      ),
+      data: DateTime.now().subtract(const Duration(hours: 4)),
     ),
     RegistroAuditoriaAdminDemo(
       id: 1,
       acao: 'Negócio fictício cadastrado',
       entidade: 'Café da Praça',
-      data: DateTime.now().subtract(
-        const Duration(days: 1),
-      ),
+      data: DateTime.now().subtract(const Duration(days: 1)),
     ),
   ];
 

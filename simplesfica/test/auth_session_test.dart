@@ -5,21 +5,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import '../lib/data/api_client.dart';
-import '../lib/data/auth_api.dart';
-import '../lib/data/contas_demo.dart';
-import '../lib/data/token_storage.dart';
-import '../lib/models/auth_models.dart';
-import '../lib/models/conta_demo.dart';
-import '../lib/models/tipo_conta.dart';
-import '../lib/state/app_scope.dart';
-import '../lib/state/app_session.dart';
-import '../lib/widgets/auth/auth_guard.dart';
+import 'package:git/data/api_client.dart';
+import 'package:git/data/auth_api.dart';
+import 'package:git/data/contas_demo.dart';
+import 'package:git/data/token_storage.dart';
+import 'package:git/models/auth_models.dart';
+import 'package:git/models/conta_demo.dart';
+import 'package:git/models/tipo_conta.dart';
+import 'package:git/state/app_scope.dart';
+import 'package:git/state/app_session.dart';
+import 'package:git/widgets/auth/auth_guard.dart';
 
-http.Response _jsonResponse(
-  Object body, {
-  int statusCode = 200,
-}) {
+http.Response _jsonResponse(Object body, {int statusCode = 200}) {
   return http.Response(
     jsonEncode(body),
     statusCode,
@@ -87,10 +84,9 @@ void main() {
       final mockClient = MockClient((request) async {
         headerRecebido = request.headers['authorization'];
         if (request.url.path.endsWith('/api/auth/me')) {
-          return _jsonResponse(
-            {'detail': 'Token inválido ou expirado.'},
-            statusCode: 401,
-          );
+          return _jsonResponse({
+            'detail': 'Token inválido ou expirado.',
+          }, statusCode: 401);
         }
         return _jsonResponse({}, statusCode: 404);
       });
@@ -125,10 +121,9 @@ void main() {
 
     test('Deve extrair erro ProblemDetails 409 no registro', () async {
       final mockClient = MockClient((request) async {
-        return _jsonResponse(
-          {'detail': 'E-mail já cadastrado.'},
-          statusCode: 409,
-        );
+        return _jsonResponse({
+          'detail': 'E-mail já cadastrado.',
+        }, statusCode: 409);
       });
 
       final authApi = AuthApi(
@@ -159,37 +154,27 @@ void main() {
       required http.Client client,
       required InMemoryTokenStorage storage,
     }) {
-      late AppSession sessao;
-      final apiClient = ApiClient(
+      // Inject only the transport so the production 401 handler is exercised.
+      return AppSession(
         baseUrl: 'https://api.simplesfica.test/',
-        client: client,
-        tokenProvider: () => sessao.token,
-        onUnauthorized: (_) async {
-          await storage.clear();
-          sessao.encerrarAcesso();
-        },
-      );
-      sessao = AppSession(
-        apiClient: apiClient,
-        authApi: AuthApi(apiClient),
+        transport: client,
         tokenStorage: storage,
       );
-      return sessao;
     }
 
-    test('Registro de comerciante autentica, salva token e não cria negócio demo',
-        () async {
-      final storage = InMemoryTokenStorage();
-      final expira = DateTime.now().toUtc().add(const Duration(hours: 2));
+    test(
+      'Registro de comerciante autentica, salva token e não cria negócio demo',
+      () async {
+        final storage = InMemoryTokenStorage();
+        final expira = DateTime.now().toUtc().add(const Duration(hours: 2));
 
-      final client = MockClient((request) async {
-        expect(request.method, 'POST');
-        expect(request.url.path, '/api/auth/registrar');
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        expect(body['tipo'], 'Comerciante');
+        final client = MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/api/auth/registrar');
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['tipo'], 'Comerciante');
 
-        return _jsonResponse(
-          {
+          return _jsonResponse({
             'token': 'jwt-comerciante',
             'expiraEm': expira.toIso8601String(),
             'usuario': {
@@ -200,42 +185,38 @@ void main() {
               'tipo': 'Comerciante',
               'status': 'Ativo',
             },
-          },
-          statusCode: 201,
+          }, statusCode: 201);
+        });
+
+        final sessao = criarSessao(client: client, storage: storage);
+
+        await sessao.registrar(
+          const RegistrarRequest(
+            nome: 'Carlos Loja',
+            email: 'carlos@loja.com',
+            telefone: '64999998888',
+            senha: 'SenhaForte123!',
+            tipo: TipoConta.comerciante,
+          ),
         );
-      });
 
-      final sessao = criarSessao(client: client, storage: storage);
+        expect(sessao.ehAutenticado, isTrue);
+        expect(sessao.ehComerciante, isTrue);
+        expect(sessao.ehModoDemo, isFalse);
+        expect(sessao.podeAcessarAreaComerciante, isTrue);
+        expect(sessao.podeAcessarAreaAdmin, isFalse);
+        expect(sessao.negocios, isEmpty);
+        expect(await storage.readToken(), 'jwt-comerciante');
 
-      await sessao.registrar(
-        const RegistrarRequest(
-          nome: 'Carlos Loja',
-          email: 'carlos@loja.com',
-          telefone: '64999998888',
-          senha: 'SenhaForte123!',
-          tipo: TipoConta.comerciante,
-        ),
-      );
-
-      expect(sessao.ehAutenticado, isTrue);
-      expect(sessao.ehComerciante, isTrue);
-      expect(sessao.ehModoDemo, isFalse);
-      expect(sessao.podeAcessarAreaComerciante, isTrue);
-      expect(sessao.podeAcessarAreaAdmin, isFalse);
-      expect(sessao.negocios, isEmpty);
-      expect(await storage.readToken(), 'jwt-comerciante');
-
-      sessao.dispose();
-    });
+        sessao.dispose();
+      },
+    );
 
     test('Login 403 mantém visitante e não salva token', () async {
       final storage = InMemoryTokenStorage();
 
       final client = MockClient((_) async {
-        return _jsonResponse(
-          {'detail': 'Conta bloqueada.'},
-          statusCode: 403,
-        );
+        return _jsonResponse({'detail': 'Conta bloqueada.'}, statusCode: 403);
       });
 
       final sessao = criarSessao(client: client, storage: storage);
@@ -350,8 +331,10 @@ void main() {
       final client = MockClient((_) async {
         return _jsonResponse({
           'token': 'jwt-cliente',
-          'expiraEm':
-              DateTime.now().toUtc().add(const Duration(hours: 1)).toIso8601String(),
+          'expiraEm': DateTime.now()
+              .toUtc()
+              .add(const Duration(hours: 1))
+              .toIso8601String(),
           'usuario': {
             'id': 7,
             'nome': 'Cliente API',

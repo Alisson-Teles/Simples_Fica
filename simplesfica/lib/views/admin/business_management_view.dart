@@ -1,3 +1,6 @@
+import '../../models/conta_demo.dart';
+import '../../widgets/auth/auth_guard.dart';
+import '../../state/app_scope.dart';
 
 import 'package:flutter/material.dart';
 
@@ -15,18 +18,15 @@ class BusinessManagementView extends StatefulWidget {
   const BusinessManagementView({
     super.key,
     required this.estado,
-    this.filtroAtuacaoInicial =
-        FiltroAtuacaoAdmin.todos,
+    this.filtroAtuacaoInicial = FiltroAtuacaoAdmin.todos,
     this.filtroStatusInicial = 'todos',
   });
 
   @override
-  State<BusinessManagementView> createState() =>
-      _BusinessManagementViewState();
+  State<BusinessManagementView> createState() => _BusinessManagementViewState();
 }
 
-class _BusinessManagementViewState
-    extends State<BusinessManagementView> {
+class _BusinessManagementViewState extends State<BusinessManagementView> {
   final _buscaController = TextEditingController();
 
   late FiltroAtuacaoAdmin _atuacao;
@@ -52,37 +52,34 @@ class _BusinessManagementViewState
     return null;
   }
 
-  Future<bool> _confirmar(
-      String titulo,
-      String mensagem,
-      ) async {
+  Future<bool> _confirmar(String titulo, String mensagem) async {
     final resposta = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(titulo),
-        content: Text(mensagem),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, true),
-            child: const Text('Confirmar teste'),
-          ),
-        ],
+      builder: protectedBuilder(
+        context,
+        const {TipoAcessoDemo.administrador},
+        'Administração',
+        (dialogContext) => AlertDialog(
+          title: Text(titulo),
+          content: Text(mensagem),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Confirmar teste'),
+            ),
+          ],
+        ),
       ),
     );
     return resposta == true;
   }
 
-  Future<void> _alterarStatus(
-      NegocioAdminDemo negocio,
-      ) async {
-    final novo = negocio.status ==
-        StatusNegocioAdmin.ativo
+  Future<void> _alterarStatus(NegocioAdminDemo negocio) async {
+    final novo = negocio.status == StatusNegocioAdmin.ativo
         ? StatusNegocioAdmin.suspenso
         : StatusNegocioAdmin.ativo;
 
@@ -94,36 +91,29 @@ class _BusinessManagementViewState
           'nesta demonstração.',
     );
     if (!mounted || !ok) return;
+    if (!AppScope.of(context).podeAcessarAreaAdmin) return;
 
-    widget.estado.alterarStatusNegocio(
-      negocio.id,
-      novo,
-    );
+    widget.estado.alterarStatusNegocio(negocio.id, novo);
   }
 
-  Future<void> _alterarPublicacao(
-      NegocioAdminDemo negocio,
-      ) async {
+  Future<void> _alterarPublicacao(NegocioAdminDemo negocio) async {
     final publicar = !negocio.publicado;
 
     final ok = await _confirmar(
       publicar ? 'Publicar negócio?' : 'Retirar publicação?',
       '${negocio.nome}\n\n'
-          'A publicação altera a visibilidade '
-          'na Home e na busca durante esta execução.',
+      'A publicação altera a visibilidade '
+      'na Home e na busca durante esta execução.',
     );
     if (!mounted || !ok) return;
+    if (!AppScope.of(context).podeAcessarAreaAdmin) return;
 
     try {
-      widget.estado.alterarPublicacao(
-        negocio.id,
-        publicar,
-      );
+      widget.estado.alterarPublicacao(negocio.id, publicar);
     } on StateError catch (erro) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(erro.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(erro.message)));
     }
   }
 
@@ -153,22 +143,14 @@ class _BusinessManagementViewState
               ),
             ),
             const SizedBox(height: 6),
-            Text(
-              '${negocio.cidade} · ${negocio.categoria}',
-            ),
+            Text('${negocio.cidade} · ${negocio.categoria}'),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 6,
               children: [
-                Chip(
-                  label: Text(negocio.tipoAtuacao.rotulo),
-                ),
-                Chip(
-                  label: Text(
-                    '${negocio.status.name} (demo)',
-                  ),
-                ),
+                Chip(label: Text(negocio.tipoAtuacao.rotulo)),
+                Chip(label: Text('${negocio.status.name} (demo)')),
                 Chip(
                   label: Text(
                     negocio.visivelPublicamente
@@ -199,8 +181,7 @@ class _BusinessManagementViewState
                   ),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () =>
-                      _alterarPublicacao(negocio),
+                  onPressed: () => _alterarPublicacao(negocio),
                   icon: Icon(
                     negocio.publicado
                         ? Icons.visibility_off_outlined
@@ -222,6 +203,15 @@ class _BusinessManagementViewState
 
   @override
   Widget build(BuildContext context) {
+    final access = AppScope.of(context);
+    if (!access.podeAcessarAreaAdmin ||
+        !identical(access.administracao, widget.estado)) {
+      return const AuthGuard(
+        perfisPermitidos: {},
+        titulo: 'Administração',
+        child: SizedBox.shrink(),
+      );
+    }
     return AnimatedBuilder(
       animation: widget.estado,
       builder: (context, _) {
@@ -233,9 +223,7 @@ class _BusinessManagementViewState
 
         return Scaffold(
           backgroundColor: AppTheme.background,
-          appBar: AppBar(
-            title: const Text('Estabelecimentos'),
-          ),
+          appBar: AppBar(title: const Text('Estabelecimentos')),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -244,8 +232,7 @@ class _BusinessManagementViewState
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(
-                    crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
                         'Resumo administrativo',
@@ -257,36 +244,36 @@ class _BusinessManagementViewState
                       const SizedBox(height: 8),
                       Text(
                         'Cadastrados: '
-                            '${widget.estado.negocios.length}',
+                        '${widget.estado.negocios.length}',
                       ),
                       Text(
                         'Visíveis ao público: '
-                            '${widget.estado.negociosPublicados}',
+                        '${widget.estado.negociosPublicados}',
                       ),
                       Text(
                         'Somente comerciantes: '
-                            '${widget.estado.somenteComerciantes}',
+                        '${widget.estado.somenteComerciantes}',
                       ),
                       Text(
                         'Somente prestadores: '
-                            '${widget.estado.somentePrestadores}',
+                        '${widget.estado.somentePrestadores}',
                       ),
                       Text(
                         'Ambos: '
-                            '${widget.estado.comerciantesEPrestadores}',
+                        '${widget.estado.comerciantesEPrestadores}',
                       ),
                       Text(
                         'Sem ofertas ativas: '
-                            '${widget.estado.negociosSemOfertas}',
+                        '${widget.estado.negociosSemOfertas}',
                       ),
                       const Divider(),
                       Text(
                         'Ativos: '
-                            '${widget.estado.negociosAtivos}',
+                        '${widget.estado.negociosAtivos}',
                       ),
                       Text(
                         'Suspensos: '
-                            '${widget.estado.negociosSuspensos}',
+                        '${widget.estado.negociosSuspensos}',
                       ),
                     ],
                   ),
@@ -314,10 +301,7 @@ class _BusinessManagementViewState
                 items: FiltroAtuacaoAdmin.values.map((v) {
                   return DropdownMenuItem(
                     value: v,
-                    child: Text(
-                      v.rotulo,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: Text(v.rotulo, overflow: TextOverflow.ellipsis),
                   );
                 }).toList(),
                 onChanged: (v) => setState(() {
@@ -333,22 +317,10 @@ class _BusinessManagementViewState
                   border: OutlineInputBorder(),
                 ),
                 items: const [
-                  DropdownMenuItem(
-                    value: 'todos',
-                    child: Text('Todas'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'ativo',
-                    child: Text('Ativos'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'suspenso',
-                    child: Text('Suspensos'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'inativo',
-                    child: Text('Inativos'),
-                  ),
+                  DropdownMenuItem(value: 'todos', child: Text('Todas')),
+                  DropdownMenuItem(value: 'ativo', child: Text('Ativos')),
+                  DropdownMenuItem(value: 'suspenso', child: Text('Suspensos')),
+                  DropdownMenuItem(value: 'inativo', child: Text('Inativos')),
                 ],
                 onChanged: (v) => setState(() {
                   _status = v ?? 'todos';
@@ -358,26 +330,20 @@ class _BusinessManagementViewState
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
                   onPressed: _limparFiltros,
-                  icon: const Icon(
-                    Icons.filter_alt_off_outlined,
-                  ),
+                  icon: const Icon(Icons.filter_alt_off_outlined),
                   label: const Text('Limpar filtros'),
                 ),
               ),
               Text(
                 '${lista.length} negócio(s) encontrado(s)',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 12),
               if (lista.isEmpty)
                 const Card(
                   child: Padding(
                     padding: EdgeInsets.all(20),
-                    child: Text(
-                      'Nenhum negócio neste filtro.',
-                    ),
+                    child: Text('Nenhum negócio neste filtro.'),
                   ),
                 )
               else

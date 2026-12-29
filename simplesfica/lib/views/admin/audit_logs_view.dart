@@ -1,3 +1,5 @@
+import '../../widgets/auth/auth_guard.dart';
+import '../../state/app_scope.dart';
 
 import 'package:flutter/material.dart';
 
@@ -8,14 +10,10 @@ import '../../utils/formatacao.dart';
 class AuditLogsView extends StatefulWidget {
   final AdminDemoState estado;
 
-  const AuditLogsView({
-    super.key,
-    required this.estado,
-  });
+  const AuditLogsView({super.key, required this.estado});
 
   @override
-  State<AuditLogsView> createState() =>
-      _AuditLogsViewState();
+  State<AuditLogsView> createState() => _AuditLogsViewState();
 }
 
 class _AuditLogsViewState extends State<AuditLogsView> {
@@ -29,30 +27,30 @@ class _AuditLogsViewState extends State<AuditLogsView> {
 
   @override
   Widget build(BuildContext context) {
+    final access = AppScope.of(context);
+    if (!access.podeAcessarAreaAdmin ||
+        !identical(access.administracao, widget.estado)) {
+      return const AuthGuard(
+        perfisPermitidos: {},
+        titulo: 'Administração',
+        child: SizedBox.shrink(),
+      );
+    }
     return AnimatedBuilder(
       animation: widget.estado,
 
       builder: (context, _) {
-        final termo =
-        _buscaController.text.trim().toLowerCase();
+        final termo = _buscaController.text.trim().toLowerCase();
 
-        final registros = widget.estado.auditoria.where(
-              (registro) {
-            return registro.acao
-                .toLowerCase()
-                .contains(termo) ||
-                registro.entidade
-                    .toLowerCase()
-                    .contains(termo);
-          },
-        ).toList();
+        final registros = widget.estado.auditoria.where((registro) {
+          return registro.acao.toLowerCase().contains(termo) ||
+              registro.entidade.toLowerCase().contains(termo);
+        }).toList();
 
         return Scaffold(
           backgroundColor: AppTheme.background,
 
-          appBar: AppBar(
-            title: const Text('Auditoria (demo)'),
-          ),
+          appBar: AppBar(title: const Text('Auditoria (demo)')),
 
           body: ListView(
             padding: const EdgeInsets.all(16),
@@ -66,10 +64,10 @@ class _AuditLogsViewState extends State<AuditLogsView> {
 
                   child: Text(
                     'REGISTROS FICTÍCIOS\n'
-                        'As alterações realizadas no '
-                        'painel são registradas apenas '
-                        'enquanto a demonstração '
-                        'estiver aberta.',
+                    'As alterações realizadas no '
+                    'painel são registradas apenas '
+                    'enquanto a demonstração '
+                    'estiver aberta.',
                   ),
                 ),
               ),
@@ -93,9 +91,7 @@ class _AuditLogsViewState extends State<AuditLogsView> {
 
               const SizedBox(height: 14),
 
-              Text(
-                '${registros.length} registro(s)',
-              ),
+              Text('${registros.length} registro(s)'),
 
               const SizedBox(height: 12),
 
@@ -104,18 +100,14 @@ class _AuditLogsViewState extends State<AuditLogsView> {
                   child: Padding(
                     padding: EdgeInsets.all(20),
 
-                    child: Text(
-                      'Nenhum registro encontrado.',
-                    ),
+                    child: Text('Nenhum registro encontrado.'),
                   ),
                 ),
 
               ...registros.map(
-                    (registro) => Card(
+                (registro) => Card(
                   color: Colors.white,
-                  margin: const EdgeInsets.only(
-                    bottom: 10,
-                  ),
+                  margin: const EdgeInsets.only(bottom: 10),
 
                   child: ListTile(
                     leading: const Icon(
@@ -126,8 +118,7 @@ class _AuditLogsViewState extends State<AuditLogsView> {
                     title: Text(registro.acao),
 
                     subtitle: Column(
-                      crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
 
                       children: [
                         const SizedBox(height: 4),
@@ -136,17 +127,13 @@ class _AuditLogsViewState extends State<AuditLogsView> {
 
                         const SizedBox(height: 4),
 
-                        Text(
-                          formatarData(registro.data),
-                        ),
+                        Text(formatarData(registro.data)),
                       ],
                     ),
 
                     trailing: Text(
                       '#${registro.id}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                      ),
+                      style: const TextStyle(fontSize: 12),
                     ),
                   ),
                 ),
@@ -156,15 +143,12 @@ class _AuditLogsViewState extends State<AuditLogsView> {
 
               const Text(
                 'Esta auditoria não é persistente '
-                    'nem protegida contra alterações '
-                    'externas. Uma trilha real de '
-                    'auditoria deve ser implementada '
-                    'no backend.',
+                'nem protegida contra alterações '
+                'externas. Uma trilha real de '
+                'auditoria deve ser implementada '
+                'no backend.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF78645C),
-                ),
+                style: TextStyle(fontSize: 12, color: Color(0xFF78645C)),
               ),
             ],
           ),

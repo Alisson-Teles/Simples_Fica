@@ -1,12 +1,12 @@
+import 'package:git/data/contas_demo.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/models/usuario_perfil.dart';
-import '../lib/state/app_session.dart';
+import 'package:git/models/usuario_perfil.dart';
+import 'package:git/state/app_session.dart';
 
 void main() {
   group('AppSession', () {
-
     test('Deve adicionar e remover favoritos', () {
       final sessao = AppSession();
 
@@ -28,6 +28,7 @@ void main() {
     test('Deve atualizar o perfil local', () {
       final sessao = AppSession();
 
+      sessao.iniciarContaDemo(contasDemo.first);
       const novoPerfil = UsuarioPerfil(
         nome: 'Usuário Simples Fica',
         email: 'teste@exemplo.com',
@@ -36,15 +37,9 @@ void main() {
 
       sessao.atualizarPerfil(novoPerfil);
 
-      expect(
-        sessao.perfil.nome,
-        'Usuário Simples Fica',
-      );
+      expect(sessao.perfil.nome, 'Usuário Simples Fica');
 
-      expect(
-        sessao.perfil.email,
-        'teste@exemplo.com',
-      );
+      expect(sessao.perfil.email, 'teste@exemplo.com');
 
       sessao.dispose();
     });
@@ -52,6 +47,7 @@ void main() {
     test('Deve notificar alterações', () {
       final sessao = AppSession();
 
+      sessao.iniciarContaDemo(contasDemo.first);
       int notificacoes = 0;
 
       sessao.addListener(() {

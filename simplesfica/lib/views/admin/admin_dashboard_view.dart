@@ -1,3 +1,6 @@
+import '../../models/conta_demo.dart';
+import '../../widgets/auth/auth_guard.dart';
+import '../../state/app_scope.dart';
 
 import 'package:flutter/material.dart';
 
@@ -31,15 +34,17 @@ class _IndicadorPainel {
 class AdminDashboardView extends StatelessWidget {
   final AdminDemoState estado;
 
-  const AdminDashboardView({
-    super.key,
-    required this.estado,
-  });
+  const AdminDashboardView({super.key, required this.estado});
 
   void _abrir(BuildContext context, Widget pagina) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => pagina,
+        builder: protectedBuilder(
+          context,
+          const {TipoAcessoDemo.administrador},
+          'Administração',
+          (_) => pagina,
+        ),
       ),
     );
   }
@@ -49,34 +54,26 @@ class AdminDashboardView extends StatelessWidget {
   // ==========================================
 
   Widget _indicador(
-      BuildContext context,
-      _IndicadorPainel indicador,
-      double largura,
-      ) {
+    BuildContext context,
+    _IndicadorPainel indicador,
+    double largura,
+  ) {
     return SizedBox(
       width: largura,
       child: Card(
         color: Colors.white,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => _abrir(
-            context,
-            indicador.destino,
-          ),
+          onTap: () => _abrir(context, indicador.destino),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment:
-                  MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Icon(
-                      indicador.icone,
-                      color: AppTheme.primary,
-                    ),
+                    Icon(indicador.icone, color: AppTheme.primary),
                     const Icon(
                       Icons.chevron_right,
                       size: 18,
@@ -96,17 +93,12 @@ class AdminDashboardView extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   indicador.titulo,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w500,
-                  ),
+                  style: const TextStyle(fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 8),
                 const Text(
                   'Ver detalhes',
-                  style: TextStyle(
-                    color: AppTheme.primary,
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(color: AppTheme.primary, fontSize: 12),
                 ),
               ],
             ),
@@ -117,14 +109,10 @@ class AdminDashboardView extends StatelessWidget {
   }
 
   // Grade responsiva para os indicadores.
-  Widget _grade(
-      BuildContext context,
-      List<_IndicadorPainel> indicadores,
-      ) {
+  Widget _grade(BuildContext context, List<_IndicadorPainel> indicadores) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final colunas =
-        constraints.maxWidth >= 900
+        final colunas = constraints.maxWidth >= 900
             ? 4
             : constraints.maxWidth >= 600
             ? 3
@@ -132,20 +120,14 @@ class AdminDashboardView extends StatelessWidget {
 
         const espaco = 8.0;
 
-        final largura = (
-            constraints.maxWidth -
-                (colunas - 1) * espaco
-        ) / colunas;
+        final largura =
+            (constraints.maxWidth - (colunas - 1) * espaco) / colunas;
 
         return Wrap(
           spacing: espaco,
           runSpacing: espaco,
           children: indicadores.map((indicador) {
-            return _indicador(
-              context,
-              indicador,
-              largura,
-            );
+            return _indicador(context, indicador, largura);
           }).toList(),
         );
       },
@@ -154,10 +136,7 @@ class AdminDashboardView extends StatelessWidget {
 
   Widget _tituloSecao(String texto) {
     return Padding(
-      padding: const EdgeInsets.only(
-        top: 22,
-        bottom: 12,
-      ),
+      padding: const EdgeInsets.only(top: 22, bottom: 12),
       child: Text(
         texto,
         style: const TextStyle(
@@ -179,10 +158,7 @@ class AdminDashboardView extends StatelessWidget {
         titulo: 'Clientes',
         valor: '${estado.clientes}',
         icone: Icons.people_outline,
-        destino: UsersManagementView(
-          estado: estado,
-          perfilInicial: 'Cliente',
-        ),
+        destino: UsersManagementView(estado: estado, perfilInicial: 'Cliente'),
       ),
       _IndicadorPainel(
         titulo: 'Clientes ativos',
@@ -228,8 +204,7 @@ class AdminDashboardView extends StatelessWidget {
         icone: Icons.storefront_outlined,
         destino: BusinessManagementView(
           estado: estado,
-          filtroAtuacaoInicial:
-          FiltroAtuacaoAdmin.comAtuacao,
+          filtroAtuacaoInicial: FiltroAtuacaoAdmin.comAtuacao,
         ),
       ),
       _IndicadorPainel(
@@ -238,8 +213,7 @@ class AdminDashboardView extends StatelessWidget {
         icone: Icons.shopping_bag_outlined,
         destino: BusinessManagementView(
           estado: estado,
-          filtroAtuacaoInicial:
-          FiltroAtuacaoAdmin.somenteComerciantes,
+          filtroAtuacaoInicial: FiltroAtuacaoAdmin.somenteComerciantes,
         ),
       ),
       _IndicadorPainel(
@@ -248,8 +222,7 @@ class AdminDashboardView extends StatelessWidget {
         icone: Icons.handyman_outlined,
         destino: BusinessManagementView(
           estado: estado,
-          filtroAtuacaoInicial:
-          FiltroAtuacaoAdmin.somentePrestadores,
+          filtroAtuacaoInicial: FiltroAtuacaoAdmin.somentePrestadores,
         ),
       ),
       _IndicadorPainel(
@@ -258,8 +231,7 @@ class AdminDashboardView extends StatelessWidget {
         icone: Icons.layers_outlined,
         destino: BusinessManagementView(
           estado: estado,
-          filtroAtuacaoInicial:
-          FiltroAtuacaoAdmin.ambos,
+          filtroAtuacaoInicial: FiltroAtuacaoAdmin.ambos,
         ),
       ),
       _IndicadorPainel(
@@ -293,35 +265,25 @@ class AdminDashboardView extends StatelessWidget {
         titulo: 'Inadimplentes',
         valor: '${estado.inadimplentes}',
         icone: Icons.warning_amber_outlined,
-        destino: FinancialOverviewView(
-          estado: estado,
-        ),
+        destino: FinancialOverviewView(estado: estado),
       ),
       _IndicadorPainel(
         titulo: 'Receita aprovada (demo)',
-        valor: formatarMoeda(
-          estado.receitaAprovada,
-        ),
+        valor: formatarMoeda(estado.receitaAprovada),
         icone: Icons.payments_outlined,
-        destino: FinancialOverviewView(
-          estado: estado,
-        ),
+        destino: FinancialOverviewView(estado: estado),
       ),
       _IndicadorPainel(
         titulo: 'Anúncios ativos',
         valor: '${estado.anunciosAtivos}',
         icone: Icons.campaign_outlined,
-        destino: AdsManagementView(
-          estado: estado,
-        ),
+        destino: AdsManagementView(estado: estado),
       ),
       _IndicadorPainel(
         titulo: 'Denúncias pendentes',
         valor: '${estado.denunciasPendentes}',
         icone: Icons.flag_outlined,
-        destino: ReportsView(
-          estado: estado,
-        ),
+        destino: ReportsView(estado: estado),
       ),
     ];
   }
@@ -335,39 +297,31 @@ class AdminDashboardView extends StatelessWidget {
 
     final maior = atividades.fold<int>(
       1,
-          (atual, dia) =>
-      dia.total > atual ? dia.total : atual,
+      (atual, dia) => dia.total > atual ? dia.total : atual,
     );
 
     final contatos = atividades.fold<int>(
       0,
-          (total, dia) => total + dia.contatos,
+      (total, dia) => total + dia.contatos,
     );
 
-    final rotas = atividades.fold<int>(
-      0,
-          (total, dia) => total + dia.rotas,
-    );
+    final rotas = atividades.fold<int>(0, (total, dia) => total + dia.rotas);
 
     return Card(
       color: Colors.white,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment:
-          CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
               'Atividade dos últimos 14 dias',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 6),
             const Text(
               'Visualizações, contatos e rotas '
-                  'fictícios.',
+              'fictícios.',
             ),
             const SizedBox(height: 18),
             SizedBox(
@@ -375,20 +329,16 @@ class AdminDashboardView extends StatelessWidget {
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: atividades.map((dia) {
-                  final altura =
-                      (dia.total / maior) * 105;
+                  final altura = (dia.total / maior) * 105;
 
                   return SizedBox(
                     width: 34,
                     child: Column(
-                      mainAxisAlignment:
-                      MainAxisAlignment.end,
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         Text(
                           '${dia.total}',
-                          style: const TextStyle(
-                            fontSize: 10,
-                          ),
+                          style: const TextStyle(fontSize: 10),
                         ),
                         const SizedBox(height: 4),
                         Container(
@@ -396,17 +346,11 @@ class AdminDashboardView extends StatelessWidget {
                           height: altura,
                           decoration: BoxDecoration(
                             color: AppTheme.primary,
-                            borderRadius:
-                            BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(4),
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Text(
-                          dia.data,
-                          style: const TextStyle(
-                            fontSize: 9,
-                          ),
-                        ),
+                        Text(dia.data, style: const TextStyle(fontSize: 9)),
                       ],
                     ),
                   );
@@ -414,9 +358,7 @@ class AdminDashboardView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            Text(
-              'Contatos: $contatos  •  Rotas: $rotas',
-            ),
+            Text('Contatos: $contatos  •  Rotas: $rotas'),
           ],
         ),
       ),
@@ -428,20 +370,17 @@ class AdminDashboardView extends StatelessWidget {
   // ==========================================
 
   Widget _atalho(
-      BuildContext context,
-      String titulo,
-      String descricao,
-      IconData icone,
-      Widget destino,
-      ) {
+    BuildContext context,
+    String titulo,
+    String descricao,
+    IconData icone,
+    Widget destino,
+  ) {
     return Card(
       color: Colors.white,
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
-        leading: Icon(
-          icone,
-          color: AppTheme.primary,
-        ),
+        leading: Icon(icone, color: AppTheme.primary),
         title: Text(titulo),
         subtitle: Text(descricao),
         trailing: const Icon(Icons.chevron_right),
@@ -456,14 +395,21 @@ class AdminDashboardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final access = AppScope.of(context);
+    if (!access.podeAcessarAreaAdmin ||
+        !identical(access.administracao, estado)) {
+      return const AuthGuard(
+        perfisPermitidos: {},
+        titulo: 'Administração',
+        child: SizedBox.shrink(),
+      );
+    }
     return AnimatedBuilder(
       animation: estado,
       builder: (context, _) {
         return Scaffold(
           backgroundColor: AppTheme.background,
-          appBar: AppBar(
-            title: const Text('Administração geral'),
-          ),
+          appBar: AppBar(title: const Text('Administração geral')),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -482,37 +428,28 @@ class AdminDashboardView extends StatelessWidget {
                   padding: EdgeInsets.all(14),
                   child: Text(
                     'MODO DEMONSTRAÇÃO: as contagens, '
-                        'situações e alterações são '
-                        'fictícias e locais.',
+                    'situações e alterações são '
+                    'fictícias e locais.',
                   ),
                 ),
               ),
               const SizedBox(height: 12),
               const Text(
                 'Toque em qualquer indicador '
-                    'para abrir a listagem.',
+                'para abrir a listagem.',
               ),
 
               // PESSOAS
               _tituloSecao('Pessoas'),
-              _grade(
-                context,
-                _indicadoresPessoas(),
-              ),
+              _grade(context, _indicadoresPessoas()),
 
               // ESTABELECIMENTOS
               _tituloSecao('Estabelecimentos'),
-              _grade(
-                context,
-                _indicadoresNegocios(),
-              ),
+              _grade(context, _indicadoresNegocios()),
 
               // INFORMAÇÕES OPERACIONAIS
               _tituloSecao('Operação'),
-              _grade(
-                context,
-                _indicadoresOperacao(),
-              ),
+              _grade(context, _indicadoresOperacao()),
 
               const SizedBox(height: 24),
               _graficoAtividade(),
@@ -525,54 +462,42 @@ class AdminDashboardView extends StatelessWidget {
                 'Estabelecimentos',
                 'Consultar, filtrar e simular situações',
                 Icons.storefront_outlined,
-                BusinessManagementView(
-                  estado: estado,
-                ),
+                BusinessManagementView(estado: estado),
               ),
               _atalho(
                 context,
                 'Usuários',
                 'Pesquisar e consultar perfis',
                 Icons.manage_accounts_outlined,
-                UsersManagementView(
-                  estado: estado,
-                ),
+                UsersManagementView(estado: estado),
               ),
               _atalho(
                 context,
                 'Financeiro',
                 'Consultar pagamentos fictícios',
                 Icons.account_balance_wallet_outlined,
-                FinancialOverviewView(
-                  estado: estado,
-                ),
+                FinancialOverviewView(estado: estado),
               ),
               _atalho(
                 context,
                 'Publicidade',
                 'Consultar anúncios demonstrativos',
                 Icons.campaign_outlined,
-                AdsManagementView(
-                  estado: estado,
-                ),
+                AdsManagementView(estado: estado),
               ),
               _atalho(
                 context,
                 'Auditoria',
                 'Consultar alterações simuladas',
                 Icons.history_outlined,
-                AuditLogsView(
-                  estado: estado,
-                ),
+                AuditLogsView(estado: estado),
               ),
               _atalho(
                 context,
                 'Denúncias e relatórios',
                 'Consultar avaliações denunciadas',
                 Icons.flag_outlined,
-                ReportsView(
-                  estado: estado,
-                ),
+                ReportsView(estado: estado),
               ),
               const SizedBox(height: 20),
             ],

@@ -1,3 +1,4 @@
+import '../../widgets/auth/auth_guard.dart';
 
 import 'package:flutter/material.dart';
 
@@ -8,19 +9,14 @@ import '../../theme/app_theme.dart';
 class EditProfileView extends StatefulWidget {
   final UsuarioPerfil perfil;
 
-  const EditProfileView({
-    super.key,
-    required this.perfil,
-  });
+  const EditProfileView({super.key, required this.perfil});
 
   @override
-  State<EditProfileView> createState() =>
-      _EditProfileViewState();
+  State<EditProfileView> createState() => _EditProfileViewState();
 }
 
 class _EditProfileViewState extends State<EditProfileView> {
-  final GlobalKey<FormState> _formKey =
-  GlobalKey<FormState>();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _nomeController;
   late final TextEditingController _emailController;
@@ -30,17 +26,11 @@ class _EditProfileViewState extends State<EditProfileView> {
   void initState() {
     super.initState();
 
-    _nomeController = TextEditingController(
-      text: widget.perfil.nome,
-    );
+    _nomeController = TextEditingController(text: widget.perfil.nome);
 
-    _emailController = TextEditingController(
-      text: widget.perfil.email,
-    );
+    _emailController = TextEditingController(text: widget.perfil.email);
 
-    _telefoneController = TextEditingController(
-      text: widget.perfil.telefone,
-    );
+    _telefoneController = TextEditingController(text: widget.perfil.telefone);
   }
 
   @override
@@ -73,9 +63,7 @@ class _EditProfileViewState extends State<EditProfileView> {
       return 'Informe seu e-mail.';
     }
 
-    final formatoEmail = RegExp(
-      r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-    );
+    final formatoEmail = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
     if (!formatoEmail.hasMatch(email)) {
       return 'Informe um e-mail válido.';
@@ -91,13 +79,9 @@ class _EditProfileViewState extends State<EditProfileView> {
       return null;
     }
 
-    final numeros = telefone.replaceAll(
-      RegExp(r'\D'),
-      '',
-    );
+    final numeros = telefone.replaceAll(RegExp(r'\D'), '');
 
-    if (numeros.length != 10 &&
-        numeros.length != 11) {
+    if (numeros.length != 10 && numeros.length != 11) {
       return 'Informe um telefone com DDD válido.';
     }
 
@@ -107,8 +91,7 @@ class _EditProfileViewState extends State<EditProfileView> {
   void _salvarPerfil() {
     FocusScope.of(context).unfocus();
 
-    final formularioValido =
-        _formKey.currentState?.validate() ?? false;
+    final formularioValido = _formKey.currentState?.validate() ?? false;
 
     if (!formularioValido) {
       return;
@@ -120,30 +103,37 @@ class _EditProfileViewState extends State<EditProfileView> {
       telefone: _telefoneController.text.trim(),
     );
 
-    AppScope.of(context).atualizarPerfil(novoPerfil);
+    final session = AppScope.of(context);
+    if (!session.podeEditarPerfil) return;
+    session.atualizarPerfil(novoPerfil);
 
     Navigator.of(context).pop(true);
   }
 
   @override
   Widget build(BuildContext context) {
+    final access = AppScope.of(context);
+    if (!access.podeEditarPerfil) {
+      return const AuthGuard(
+        perfisPermitidos: {},
+        titulo: 'Dados pessoais',
+        child: SizedBox.shrink(),
+      );
+    }
     return Scaffold(
       backgroundColor: AppTheme.background,
 
       appBar: AppBar(
         title: const Text(
           'Editar perfil',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
 
       body: SafeArea(
         child: Form(
           key: _formKey,
-          autovalidateMode:
-          AutovalidateMode.onUserInteraction,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
 
           child: ListView(
             padding: const EdgeInsets.all(20),
@@ -162,7 +152,7 @@ class _EditProfileViewState extends State<EditProfileView> {
 
               const Text(
                 'Atualize as informações do '
-                    'perfil demonstrativo.',
+                'perfil neste dispositivo.',
               ),
 
               const SizedBox(height: 28),
@@ -170,13 +160,11 @@ class _EditProfileViewState extends State<EditProfileView> {
               // NOME
               TextFormField(
                 controller: _nomeController,
-                textCapitalization:
-                TextCapitalization.words,
+                textCapitalization: TextCapitalization.words,
 
                 decoration: const InputDecoration(
                   labelText: 'Nome',
-                  prefixIcon:
-                  Icon(Icons.person_outline),
+                  prefixIcon: Icon(Icons.person_outline),
                   border: OutlineInputBorder(),
                 ),
 
@@ -188,13 +176,11 @@ class _EditProfileViewState extends State<EditProfileView> {
               // EMAIL
               TextFormField(
                 controller: _emailController,
-                keyboardType:
-                TextInputType.emailAddress,
+                keyboardType: TextInputType.emailAddress,
 
                 decoration: const InputDecoration(
                   labelText: 'E-mail',
-                  prefixIcon:
-                  Icon(Icons.email_outlined),
+                  prefixIcon: Icon(Icons.email_outlined),
                   border: OutlineInputBorder(),
                 ),
 
@@ -211,8 +197,7 @@ class _EditProfileViewState extends State<EditProfileView> {
                 decoration: const InputDecoration(
                   labelText: 'Telefone',
                   hintText: '(64) 99999-9999',
-                  prefixIcon:
-                  Icon(Icons.phone_outlined),
+                  prefixIcon: Icon(Icons.phone_outlined),
                   border: OutlineInputBorder(),
                 ),
 
@@ -234,14 +219,10 @@ class _EditProfileViewState extends State<EditProfileView> {
               const SizedBox(height: 18),
 
               const Text(
-                'As alterações serão mantidas '
-                    'somente enquanto esta sessão '
-                    'de demonstração estiver ativa.',
+                'As alterações são locais e temporárias. '
+                'Os dados da conta na API permanecem iguais.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF78645C),
-                ),
+                style: TextStyle(fontSize: 12, color: Color(0xFF78645C)),
               ),
             ],
           ),

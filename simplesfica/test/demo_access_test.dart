@@ -1,9 +1,8 @@
-
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/data/contas_demo.dart';
-import '../lib/models/conta_demo.dart';
-import '../lib/state/app_session.dart';
+import 'package:git/data/contas_demo.dart';
+import 'package:git/models/conta_demo.dart';
+import 'package:git/state/app_session.dart';
 
 void main() {
   group('Contas demonstrativas', () {
@@ -11,10 +10,7 @@ void main() {
       expect(contasDemo.length, 3);
 
       expect(
-        buscarContaDemo(
-          'cliente@simplesfica.test',
-          'Cliente123!',
-        )?.tipo,
+        buscarContaDemo('cliente@simplesfica.test', 'Cliente123!')?.tipo,
         TipoAcessoDemo.cliente,
       );
 
@@ -27,35 +23,23 @@ void main() {
       );
 
       expect(
-        buscarContaDemo(
-          'admin@simplesfica.test',
-          'Admin123!',
-        )?.tipo,
+        buscarContaDemo('admin@simplesfica.test', 'Admin123!')?.tipo,
         TipoAcessoDemo.administrador,
       );
     });
 
     test('Deve rejeitar senha incorreta', () {
-      final conta = buscarContaDemo(
-        'admin@simplesfica.test',
-        'senha_errada',
-      );
+      final conta = buscarContaDemo('admin@simplesfica.test', 'senha_errada');
 
       expect(conta, isNull);
     });
 
     test('Deve ignorar maiúsculas no e-mail', () {
-      final conta = buscarContaDemo(
-        'CLIENTE@SIMPLESFICA.TEST',
-        'Cliente123!',
-      );
+      final conta = buscarContaDemo('CLIENTE@SIMPLESFICA.TEST', 'Cliente123!');
 
       expect(conta, isNotNull);
 
-      expect(
-        conta!.tipo,
-        TipoAcessoDemo.cliente,
-      );
+      expect(conta!.tipo, TipoAcessoDemo.cliente);
     });
   });
 
@@ -72,22 +56,13 @@ void main() {
     test('Cliente deve atualizar o perfil ativo', () {
       final sessao = AppSession();
 
-      final conta = buscarContaDemo(
-        'cliente@simplesfica.test',
-        'Cliente123!',
-      )!;
+      final conta = buscarContaDemo('cliente@simplesfica.test', 'Cliente123!')!;
 
       sessao.iniciarContaDemo(conta);
 
-      expect(
-        sessao.tipoAcesso,
-        TipoAcessoDemo.cliente,
-      );
+      expect(sessao.tipoAcesso, TipoAcessoDemo.cliente);
 
-      expect(
-        sessao.perfil.nome,
-        'Cliente de Teste',
-      );
+      expect(sessao.perfil.nome, 'Cliente de Teste');
 
       expect(sessao.ehComerciante, isFalse);
       expect(sessao.ehAdministrador, isFalse);
@@ -110,31 +85,16 @@ void main() {
 
       final negocio = sessao.negocios.first;
 
-      expect(
-        negocio.nome,
-        'Tech Cell — Demonstração',
-      );
+      expect(negocio.nome, 'Tech Cell — Demonstração');
 
-      expect(
-        negocio.ofertas.length,
-        3,
-      );
+      expect(negocio.ofertas.length, 3);
 
-      expect(
-        sessao.vendasDoNegocio(negocio.id).length,
-        1,
-      );
+      expect(sessao.vendasDoNegocio(negocio.id).length, 1);
 
-      expect(
-        sessao.receitaDemo(negocio.id),
-        closeTo(59.80, 0.001),
-      );
+      expect(sessao.receitaDemo(negocio.id), closeTo(59.80, 0.001));
 
       // Foram vendidas 2 das 12 unidades.
-      expect(
-        negocio.ofertas.first.estoque,
-        10,
-      );
+      expect(negocio.ofertas.first.estoque, 10);
 
       sessao.dispose();
     });
@@ -142,19 +102,13 @@ void main() {
     test('Administrador deve ter perfil próprio', () {
       final sessao = AppSession();
 
-      final conta = buscarContaDemo(
-        'admin@simplesfica.test',
-        'Admin123!',
-      )!;
+      final conta = buscarContaDemo('admin@simplesfica.test', 'Admin123!')!;
 
       sessao.iniciarContaDemo(conta);
 
       expect(sessao.ehAdministrador, isTrue);
 
-      expect(
-        sessao.perfil.email,
-        'admin@simplesfica.test',
-      );
+      expect(sessao.perfil.email, 'admin@simplesfica.test');
 
       sessao.dispose();
     });

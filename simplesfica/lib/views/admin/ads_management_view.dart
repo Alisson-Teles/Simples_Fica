@@ -1,3 +1,6 @@
+import '../../models/conta_demo.dart';
+import '../../widgets/auth/auth_guard.dart';
+import '../../state/app_scope.dart';
 
 import 'package:flutter/material.dart';
 
@@ -8,18 +11,13 @@ import '../../theme/app_theme.dart';
 class AdsManagementView extends StatefulWidget {
   final AdminDemoState estado;
 
-  const AdsManagementView({
-    super.key,
-    required this.estado,
-  });
+  const AdsManagementView({super.key, required this.estado});
 
   @override
-  State<AdsManagementView> createState() =>
-      _AdsManagementViewState();
+  State<AdsManagementView> createState() => _AdsManagementViewState();
 }
 
-class _AdsManagementViewState
-    extends State<AdsManagementView> {
+class _AdsManagementViewState extends State<AdsManagementView> {
   final _buscaController = TextEditingController();
 
   @override
@@ -29,66 +27,70 @@ class _AdsManagementViewState
   }
 
   Future<void> _alternar(AnuncioAdminDemo anuncio) async {
-    final novo = anuncio.status ==
-        StatusAnuncioAdmin.ativo
+    final novo = anuncio.status == StatusAnuncioAdmin.ativo
         ? StatusAnuncioAdmin.pausado
         : StatusAnuncioAdmin.ativo;
 
     final confirmar = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Alterar anúncio de teste?'),
-        content: Text(
-          '${anuncio.titulo}\n\n'
-              'Nova situação: ${novo.name}.\n'
-              'A visibilidade pública continuará '
-              'dependendo da situação do estabelecimento.',
+      builder: protectedBuilder(
+        context,
+        const {TipoAcessoDemo.administrador},
+        'Administração',
+        (ctx) => AlertDialog(
+          title: const Text('Alterar anúncio de teste?'),
+          content: Text(
+            '${anuncio.titulo}\n\n'
+            'Nova situação: ${novo.name}.\n'
+            'A visibilidade pública continuará '
+            'dependendo da situação do estabelecimento.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Confirmar'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Confirmar'),
-          ),
-        ],
       ),
     );
 
     if (!mounted || confirmar != true) return;
+    if (!AppScope.of(context).podeAcessarAreaAdmin) return;
 
-    widget.estado.alterarStatusAnuncio(
-      anuncio.id,
-      novo,
-    );
+    widget.estado.alterarStatusAnuncio(anuncio.id, novo);
   }
 
   @override
   Widget build(BuildContext context) {
+    final access = AppScope.of(context);
+    if (!access.podeAcessarAreaAdmin ||
+        !identical(access.administracao, widget.estado)) {
+      return const AuthGuard(
+        perfisPermitidos: {},
+        titulo: 'Administração',
+        child: SizedBox.shrink(),
+      );
+    }
     return AnimatedBuilder(
       animation: widget.estado,
       builder: (context, _) {
-        final busca =
-        _buscaController.text.toLowerCase().trim();
+        final busca = _buscaController.text.toLowerCase().trim();
 
-        final anuncios = widget.estado.anuncios.where(
-              (a) {
-            final negocio =
-            widget.estado.negocioPorId(a.negocioId);
+        final anuncios = widget.estado.anuncios.where((a) {
+          final negocio = widget.estado.negocioPorId(a.negocioId);
 
-            return a.titulo.toLowerCase().contains(busca) ||
-                (negocio?.nome.toLowerCase().contains(busca) ??
-                    false);
-          },
-        ).toList();
+          return a.titulo.toLowerCase().contains(busca) ||
+              (negocio?.nome.toLowerCase().contains(busca) ?? false);
+        }).toList();
 
         return Scaffold(
           backgroundColor: AppTheme.background,
-          appBar: AppBar(
-            title: const Text('Publicidade (demo)'),
-          ),
+          appBar: AppBar(title: const Text('Publicidade (demo)')),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -98,10 +100,10 @@ class _AdsManagementViewState
                   padding: const EdgeInsets.all(14),
                   child: Text(
                     'Anúncios elegíveis para exibição: '
-                        '${widget.estado.anunciosAtivos}\n'
-                        'Um estabelecimento suspenso ou '
-                        'não publicado nunca será '
-                        'anunciado publicamente.',
+                    '${widget.estado.anunciosAtivos}\n'
+                    'Um estabelecimento suspenso ou '
+                    'não publicado nunca será '
+                    'anunciado publicamente.',
                   ),
                 ),
               ),
@@ -124,12 +126,11 @@ class _AdsManagementViewState
                   ),
                 ),
               ...anuncios.map((a) {
-                final negocio =
-                widget.estado.negocioPorId(a.negocioId);
+                final negocio = widget.estado.negocioPorId(a.negocioId);
 
                 final elegivel =
                     a.status == StatusAnuncioAdmin.ativo &&
-                        widget.estado.negocioVisivel(a.negocioId);
+                    widget.estado.negocioVisivel(a.negocioId);
 
                 return Card(
                   color: Colors.white,
@@ -137,8 +138,7 @@ class _AdsManagementViewState
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
-                      crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
                           'PUBLICIDADE DEMONSTRATIVA',
@@ -157,19 +157,12 @@ class _AdsManagementViewState
                           ),
                         ),
                         const SizedBox(height: 5),
-                        Text(
-                          negocio?.nome ??
-                              'Estabelecimento indisponível',
-                        ),
+                        Text(negocio?.nome ?? 'Estabelecimento indisponível'),
                         const SizedBox(height: 12),
                         Wrap(
                           spacing: 8,
                           children: [
-                            Chip(
-                              label: Text(
-                                'Campanha: ${a.status.name}',
-                              ),
-                            ),
+                            Chip(label: Text('Campanha: ${a.status.name}')),
                             Chip(
                               label: Text(
                                 elegivel
