@@ -1,8 +1,10 @@
 
 import 'package:flutter/material.dart';
 
+import '../../state/app_scope.dart';
 import '../../theme/app_theme.dart';
 import '../auth/login_view.dart';
+import 'main_navigation_view.dart';
 
 class SplashView extends StatefulWidget {
   const SplashView({super.key});
@@ -13,22 +15,32 @@ class SplashView extends StatefulWidget {
 }
 
 class _SplashViewState extends State<SplashView> {
+  bool _iniciado = false;
+
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_iniciado) return;
+    _iniciado = true;
+    _inicializar();
+  }
 
-    Future.delayed(
-      const Duration(seconds: 2),
-          () {
-        if (!mounted) return;
+  Future<void> _inicializar() async {
+    final sessao = AppScope.of(context);
+    final delay = Future<void>.delayed(const Duration(seconds: 2));
+    final restauradaFuture = sessao.restaurarSessao();
 
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (context) =>
-            const LoginView(),
-          ),
-        );
-      },
+    await delay;
+    final sessaoRestaurada = await restauradaFuture;
+
+    if (!mounted) return;
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (context) => sessaoRestaurada
+            ? const MainNavigationView()
+            : const LoginView(),
+      ),
     );
   }
 

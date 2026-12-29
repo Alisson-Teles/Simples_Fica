@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../models/conta_demo.dart';
@@ -9,14 +8,12 @@ import '../../widgets/common/app_feedback.dart';
 class SettingsView extends StatelessWidget {
   const SettingsView({super.key});
 
-  Future<void> _restaurar(
-      BuildContext context,
-      ) async {
+  Future<void> _restaurar(BuildContext context) async {
     final confirmou = await confirmarAcao(
       context,
       titulo: 'Restaurar preferências?',
       mensagem:
-      'As opções de demonstração voltarão '
+          'As opções de demonstração voltarão '
           'aos valores iniciais.',
       confirmar: 'Restaurar',
     );
@@ -27,10 +24,7 @@ class SettingsView extends StatelessWidget {
 
     AppScope.of(context).restaurarPreferencias();
 
-    mostrarAviso(
-      context,
-      'Preferências restauradas.',
-    );
+    mostrarAviso(context, 'Preferências restauradas.');
   }
 
   @override
@@ -40,9 +34,7 @@ class SettingsView extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppTheme.background,
 
-      appBar: AppBar(
-        title: const Text('Configurações'),
-      ),
+      appBar: AppBar(title: const Text('Configurações')),
 
       body: SafeArea(
         child: ListView(
@@ -71,13 +63,11 @@ class SettingsView extends StatelessWidget {
                       color: AppTheme.primary,
                     ),
 
-                    title: const Text(
-                      'Mostrar dicas no Perfil',
-                    ),
+                    title: const Text('Mostrar dicas no Perfil'),
 
                     subtitle: const Text(
                       'Exibir orientações rápidas '
-                          'durante a navegação.',
+                      'durante a navegação.',
                     ),
 
                     value: sessao.mostrarDicas,
@@ -95,13 +85,11 @@ class SettingsView extends StatelessWidget {
                       color: AppTheme.primary,
                     ),
 
-                    title: const Text(
-                      'Confirmar antes de sair',
-                    ),
+                    title: const Text('Confirmar antes de sair'),
 
                     subtitle: const Text(
                       'Solicitar confirmação antes '
-                          'de encerrar a conta de teste.',
+                      'de encerrar a conta de teste.',
                     ),
 
                     value: sessao.confirmarAoSair,
@@ -131,17 +119,14 @@ class SettingsView extends StatelessWidget {
               color: Colors.white,
 
               child: ListTile(
-                leading: Icon(
-                  Icons.palette_outlined,
-                  color: AppTheme.primary,
-                ),
+                leading: Icon(Icons.palette_outlined, color: AppTheme.primary),
 
                 title: Text('Tema claro'),
 
                 subtitle: Text(
                   'Tema utilizado atualmente. '
-                      'Outros temas ainda não foram '
-                      'implementados.',
+                  'Outros temas ainda não foram '
+                  'implementados.',
                 ),
 
                 trailing: Icon(
@@ -170,16 +155,13 @@ class SettingsView extends StatelessWidget {
               child: Column(
                 children: [
                   const ListTile(
-                    leading: Icon(
-                      Icons.info_outline,
-                      color: AppTheme.primary,
-                    ),
+                    leading: Icon(Icons.info_outline, color: AppTheme.primary),
 
                     title: Text('Simples Fica'),
 
                     subtitle: Text(
                       'Protótipo mobile desenvolvido '
-                          'em Flutter e Dart.',
+                      'em Flutter e Dart.',
                     ),
                   ),
 
@@ -194,7 +176,13 @@ class SettingsView extends StatelessWidget {
                     title: const Text('Conta atual'),
 
                     subtitle: Text(
-                      '${sessao.tipoAcesso.titulo} (demo)',
+                      sessao.ehAutenticado
+                          ? '${sessao.tipoAcesso.titulo} (autenticado)'
+                          : sessao.ehModoDemo
+                          ? '${sessao.tipoAcesso.titulo} (demo)'
+                          : sessao.ehVisitante
+                          ? 'Visitante'
+                          : 'Sessão inválida ou expirada',
                     ),
                   ),
 
@@ -206,9 +194,7 @@ class SettingsView extends StatelessWidget {
                       color: AppTheme.primary,
                     ),
 
-                    title: const Text(
-                      'Favoritos desta conta',
-                    ),
+                    title: const Text('Favoritos desta conta'),
 
                     trailing: Text(
                       '${sessao.favoritos.length}',
@@ -234,9 +220,7 @@ class SettingsView extends StatelessWidget {
 
                 icon: const Icon(Icons.restart_alt),
 
-                label: const Text(
-                  'Restaurar preferências',
-                ),
+                label: const Text('Restaurar preferências'),
               ),
             ),
 
@@ -244,17 +228,14 @@ class SettingsView extends StatelessWidget {
 
             const Text(
               'As preferências e os favoritos '
-                  'são mantidos apenas durante '
-                  'esta execução do aplicativo. '
-                  'Ainda não existe armazenamento '
-                  'persistente no dispositivo nem '
-                  'sincronização com um servidor.',
+              'são mantidos apenas durante '
+              'esta execução do aplicativo. '
+              'Ainda não existe armazenamento '
+              'persistente no dispositivo nem '
+              'sincronização com um servidor.',
               textAlign: TextAlign.center,
 
-              style: TextStyle(
-                fontSize: 12,
-                color: Color(0xFF78645C),
-              ),
+              style: TextStyle(fontSize: 12, color: Color(0xFF78645C)),
             ),
           ],
         ),

@@ -1,27 +1,24 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/data/contas_demo.dart';
-import '../lib/models/admin_demo_models.dart';
-import '../lib/models/negocio_demo.dart';
-import '../lib/state/app_scope.dart';
-import '../lib/state/app_session.dart';
-import '../lib/views/public/explore_view.dart';
+import 'package:git/data/contas_demo.dart';
+import 'package:git/models/admin_demo_models.dart';
+import 'package:git/models/negocio_demo.dart';
+import 'package:git/state/app_scope.dart';
+import 'package:git/state/app_session.dart';
+import 'package:git/views/public/explore_view.dart';
 
 void main() {
   group('Catálogo compartilhado', () {
     test('Começa com cinco cadastros e três públicos', () {
-      final sessao = AppSession();
+      final sessao = AppSession()..iniciarContaDemo(contasDemo.last);
 
       expect(sessao.administracao.negocios.length, 5);
       expect(sessao.administracao.negociosAtivos, 3);
       expect(sessao.administracao.negociosSuspensos, 1);
       expect(sessao.administracao.negociosPublicados, 3);
 
-      final nomes = sessao.estabelecimentosPublicos
-          .map((e) => e.nome)
-          .toList();
+      final nomes = sessao.estabelecimentosPublicos.map((e) => e.nome).toList();
 
       expect(nomes, contains('Café da Praça'));
       expect(nomes, contains('Tech Cell'));
@@ -34,35 +31,18 @@ void main() {
     });
 
     test('Suspensão remove negócio do catálogo público', () {
-      final sessao = AppSession();
+      final sessao = AppSession()..iniciarContaDemo(contasDemo.last);
 
-      expect(
-        sessao.negocioDisponivelPublicamente(2),
-        isTrue,
-      );
+      expect(sessao.negocioDisponivelPublicamente(2), isTrue);
 
-      sessao.administracao.alterarStatusNegocio(
-        2,
-        StatusNegocioAdmin.suspenso,
-      );
+      sessao.administracao.alterarStatusNegocio(2, StatusNegocioAdmin.suspenso);
 
-      expect(
-        sessao.negocioDisponivelPublicamente(2),
-        isFalse,
-      );
+      expect(sessao.negocioDisponivelPublicamente(2), isFalse);
 
-      expect(
-        sessao.estabelecimentosPublicos.any(
-              (e) => e.id == 2,
-        ),
-        isFalse,
-      );
+      expect(sessao.estabelecimentosPublicos.any((e) => e.id == 2), isFalse);
 
       // Continua cadastrado na administração.
-      expect(
-        sessao.administracao.negocioPorId(2),
-        isNotNull,
-      );
+      expect(sessao.administracao.negocioPorId(2), isNotNull);
 
       expect(sessao.administracao.negociosSuspensos, 2);
       expect(sessao.administracao.negociosPublicados, 2);
@@ -71,48 +51,27 @@ void main() {
     });
 
     test('Suspensão remove patrocinado sem apagar anúncio', () {
-      final sessao = AppSession();
+      final sessao = AppSession()..iniciarContaDemo(contasDemo.last);
 
-      expect(
-        sessao.administracao.negociosPatrocinados,
-        contains(1),
-      );
+      expect(sessao.administracao.negociosPatrocinados, contains(1));
 
-      sessao.administracao.alterarStatusNegocio(
-        1,
-        StatusNegocioAdmin.suspenso,
-      );
+      sessao.administracao.alterarStatusNegocio(1, StatusNegocioAdmin.suspenso);
 
-      expect(
-        sessao.administracao.negociosPatrocinados,
-        isNot(contains(1)),
-      );
+      expect(sessao.administracao.negociosPatrocinados, isNot(contains(1)));
 
-      expect(
-        sessao.administracao.anunciosAtivos,
-        1,
-      );
+      expect(sessao.administracao.anunciosAtivos, 1);
 
       sessao.dispose();
     });
 
     test('Reativação restaura a visibilidade', () {
-      final sessao = AppSession();
+      final sessao = AppSession()..iniciarContaDemo(contasDemo.last);
 
-      sessao.administracao.alterarStatusNegocio(
-        2,
-        StatusNegocioAdmin.suspenso,
-      );
+      sessao.administracao.alterarStatusNegocio(2, StatusNegocioAdmin.suspenso);
 
-      sessao.administracao.alterarStatusNegocio(
-        2,
-        StatusNegocioAdmin.ativo,
-      );
+      sessao.administracao.alterarStatusNegocio(2, StatusNegocioAdmin.ativo);
 
-      expect(
-        sessao.negocioDisponivelPublicamente(2),
-        isTrue,
-      );
+      expect(sessao.negocioDisponivelPublicamente(2), isTrue);
 
       expect(sessao.estabelecimentosPublicos.length, 3);
 
@@ -120,22 +79,16 @@ void main() {
     });
 
     test('Retirar publicação oculta negócio ativo', () {
-      final sessao = AppSession();
+      final sessao = AppSession()..iniciarContaDemo(contasDemo.last);
 
-      sessao.administracao.alterarPublicacao(
-        2,
-        false,
-      );
+      sessao.administracao.alterarPublicacao(2, false);
 
       expect(
         sessao.administracao.negocioPorId(2)!.status,
         StatusNegocioAdmin.ativo,
       );
 
-      expect(
-        sessao.negocioDisponivelPublicamente(2),
-        isFalse,
-      );
+      expect(sessao.negocioDisponivelPublicamente(2), isFalse);
 
       expect(sessao.administracao.negociosAtivos, 3);
       expect(sessao.administracao.negociosPublicados, 2);
@@ -144,20 +97,14 @@ void main() {
     });
 
     test('Favorito continua registrado após suspensão', () {
-      final sessao = AppSession();
+      final sessao = AppSession()..iniciarContaDemo(contasDemo.last);
 
       sessao.toggleFavorite(2);
 
-      sessao.administracao.alterarStatusNegocio(
-        2,
-        StatusNegocioAdmin.suspenso,
-      );
+      sessao.administracao.alterarStatusNegocio(2, StatusNegocioAdmin.suspenso);
 
       expect(sessao.isFavorite(2), isTrue);
-      expect(
-        sessao.negocioDisponivelPublicamente(2),
-        isFalse,
-      );
+      expect(sessao.negocioDisponivelPublicamente(2), isFalse);
 
       sessao.dispose();
     });
@@ -176,33 +123,19 @@ void main() {
 
       // O cenário inicial é registrado
       // também na administração.
-      final cadastro =
-      sessao.administracao.negocioPorId(100);
+      final cadastro = sessao.administracao.negocioPorId(100);
 
       expect(cadastro, isNotNull);
       expect(cadastro!.publicado, isFalse);
 
-      expect(
-        sessao.negocioDisponivelPublicamente(100),
-        isFalse,
-      );
+      expect(sessao.negocioDisponivelPublicamente(100), isFalse);
 
-      sessao.administracao.alterarPublicacao(
-        100,
-        true,
-      );
+      sessao.iniciarContaDemo(contasDemo.last);
+      sessao.administracao.alterarPublicacao(100, true);
 
-      expect(
-        sessao.negocioDisponivelPublicamente(100),
-        isTrue,
-      );
+      expect(sessao.negocioDisponivelPublicamente(100), isTrue);
 
-      expect(
-        sessao.estabelecimentosPublicos.any(
-              (e) => e.id == 100,
-        ),
-        isTrue,
-      );
+      expect(sessao.estabelecimentosPublicos.any((e) => e.id == 100), isTrue);
 
       sessao.dispose();
     });
@@ -211,46 +144,27 @@ void main() {
       final sessao = AppSession();
 
       sessao.iniciarContaDemo(
-        buscarContaDemo(
-          'comerciante@simplesfica.test',
-          'Comerciante123!',
-        )!,
+        buscarContaDemo('comerciante@simplesfica.test', 'Comerciante123!')!,
       );
 
       sessao.encerrarAcesso();
 
       sessao.iniciarContaDemo(
-        buscarContaDemo(
-          'admin@simplesfica.test',
-          'Admin123!',
-        )!,
+        buscarContaDemo('admin@simplesfica.test', 'Admin123!')!,
       );
 
-      expect(
-        sessao.administracao.negocioPorId(100),
-        isNotNull,
-      );
+      expect(sessao.administracao.negocioPorId(100), isNotNull);
 
-      sessao.administracao.alterarPublicacao(
-        100,
-        true,
-      );
+      sessao.iniciarContaDemo(contasDemo.last);
+      sessao.administracao.alterarPublicacao(100, true);
 
       sessao.encerrarAcesso();
 
       sessao.iniciarContaDemo(
-        buscarContaDemo(
-          'cliente@simplesfica.test',
-          'Cliente123!',
-        )!,
+        buscarContaDemo('cliente@simplesfica.test', 'Cliente123!')!,
       );
 
-      expect(
-        sessao.estabelecimentosPublicos.any(
-              (e) => e.id == 100,
-        ),
-        isTrue,
-      );
+      expect(sessao.estabelecimentosPublicos.any((e) => e.id == 100), isTrue);
 
       sessao.dispose();
     });
@@ -259,28 +173,22 @@ void main() {
       final sessao = AppSession();
 
       sessao.iniciarContaDemo(
-        buscarContaDemo(
-          'comerciante@simplesfica.test',
-          'Comerciante123!',
-        )!,
+        buscarContaDemo('comerciante@simplesfica.test', 'Comerciante123!')!,
       );
 
-      sessao.administracao.alterarPublicacao(
-        100,
-        true,
-      );
+      sessao.iniciarContaDemo(contasDemo.last);
+      sessao.administracao.alterarPublicacao(100, true);
 
       sessao.administracao.alterarStatusNegocio(
         100,
         StatusNegocioAdmin.suspenso,
       );
 
+      sessao.iniciarContaDemo(contasDemo[1]);
       final negocio = sessao.negocioPorId(100)!;
 
       sessao.atualizarNegocio(
-        negocio.copyWith(
-          descricao: 'Descrição atualizada.',
-        ),
+        negocio.copyWith(descricao: 'Descrição atualizada.'),
       );
 
       expect(
@@ -288,10 +196,7 @@ void main() {
         StatusNegocioAdmin.suspenso,
       );
 
-      expect(
-        sessao.negocioDisponivelPublicamente(100),
-        isFalse,
-      );
+      expect(sessao.negocioDisponivelPublicamente(100), isFalse);
 
       sessao.dispose();
     });
@@ -299,6 +204,7 @@ void main() {
     test('Negócio sem ofertas não pode ser publicado', () {
       final sessao = AppSession();
 
+      sessao.iniciarContaDemo(contasDemo[1]);
       final id = sessao.cadastrarNegocio(
         const NegocioDemo(
           id: -1,
@@ -314,11 +220,9 @@ void main() {
         ),
       );
 
+      sessao.iniciarContaDemo(contasDemo.last);
       expect(
-            () => sessao.administracao.alterarPublicacao(
-          id,
-          true,
-        ),
+        () => sessao.administracao.alterarPublicacao(id, true),
         throwsStateError,
       );
 
@@ -327,43 +231,27 @@ void main() {
   });
 
   group('Reação da interface pública', () {
-    testWidgets(
-      'Explorar atualiza contagem após suspensão',
-          (tester) async {
-        final sessao = AppSession();
+    testWidgets('Explorar atualiza contagem após suspensão', (tester) async {
+      final sessao = AppSession()..iniciarContaDemo(contasDemo.last);
 
-        await tester.pumpWidget(
-          AppScope(
-            notifier: sessao,
-            child: const MaterialApp(
-              home: ExploreView(),
-            ),
-          ),
-        );
+      await tester.pumpWidget(
+        AppScope(
+          notifier: sessao,
+          child: const MaterialApp(home: ExploreView()),
+        ),
+      );
 
-        expect(
-          find.textContaining('3 opção'),
-          findsOneWidget,
-        );
+      expect(find.textContaining('3 opção'), findsOneWidget);
 
-        sessao.administracao.alterarStatusNegocio(
-          2,
-          StatusNegocioAdmin.suspenso,
-        );
+      sessao.administracao.alterarStatusNegocio(2, StatusNegocioAdmin.suspenso);
 
-        await tester.pump();
+      await tester.pump();
 
-        expect(
-          find.textContaining('2 opção'),
-          findsOneWidget,
-        );
+      expect(find.textContaining('2 opção'), findsOneWidget);
 
-        await tester.pumpWidget(
-          const SizedBox.shrink(),
-        );
+      await tester.pumpWidget(const SizedBox.shrink());
 
-        sessao.dispose();
-      },
-    );
+      sessao.dispose();
+    });
   });
 }

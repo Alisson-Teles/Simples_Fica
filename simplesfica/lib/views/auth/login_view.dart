@@ -1,7 +1,9 @@
+import '../../state/app_session.dart';
 
 import 'package:flutter/material.dart';
 
 import '../../data/contas_demo.dart';
+import '../../models/auth_models.dart';
 import '../../models/conta_demo.dart';
 import '../../state/app_scope.dart';
 import '../../theme/app_theme.dart';
@@ -14,21 +16,32 @@ class LoginView extends StatefulWidget {
   const LoginView({super.key});
 
   @override
-  State<LoginView> createState() =>
-      _LoginViewState();
+  State<LoginView> createState() => _LoginViewState();
 }
 
 class _LoginViewState extends State<LoginView> {
   final _formKey = GlobalKey<FormState>();
 
-  final _emailController =
-  TextEditingController();
+  final _emailController = TextEditingController();
 
-  final _senhaController =
-  TextEditingController();
+  final _senhaController = TextEditingController();
 
   bool _mostrarSenha = false;
   bool _verificando = false;
+  String? _erroLogin;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final aviso = AppScope.of(context).consumirAvisoSessao();
+      if (aviso != null && aviso.isNotEmpty) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(aviso)));
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -48,9 +61,7 @@ class _LoginViewState extends State<LoginView> {
       return 'Informe seu e-mail.';
     }
 
-    final formatoEmail = RegExp(
-      r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-    );
+    final formatoEmail = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
     if (!formatoEmail.hasMatch(email)) {
       return 'Informe um e-mail válido.';
@@ -73,16 +84,13 @@ class _LoginViewState extends State<LoginView> {
 
   void _abrirAplicativo() {
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (context) =>
-        const MainNavigationView(),
-      ),
-          (route) => false,
+      MaterialPageRoute(builder: (context) => const MainNavigationView()),
+      (route) => false,
     );
   }
 
   // =====================================
-  // LOGIN DEMONSTRATIVO
+  // LOGIN NA API
   // =====================================
 
   Future<void> _entrar() async {
@@ -90,45 +98,87 @@ class _LoginViewState extends State<LoginView> {
 
     if (_verificando) return;
 
-    final valido =
-        _formKey.currentState?.validate() ?? false;
+    final valido = _formKey.currentState?.validate() ?? false;
 
     if (!valido) return;
 
     setState(() {
       _verificando = true;
+      _erroLogin = null;
     });
 
-    // Pequeno carregamento visual de teste.
-    await Future<void>.delayed(
-      const Duration(milliseconds: 400),
-    );
+    try {
+      await AppScope.of(context)
+          .login(_emailController.text, _senhaController.text);
+
+      if (!mounted) return;
+
+      _abrirAplicativo();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _erroLogin = e.message;
+      });
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+
+      const mensagem = 'Não foi possível concluir o login. Tente novamente.';
+      setState(() {
+        _erroLogin = mensagem;
+      });
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text(mensagem)));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _verificando = false;
+        });
+      }
+    }
+  }
+
+  // =====================================
+  // LOGIN DEMONSTRATIVO
+  // =====================================
+
+  Future<void> _entrarDemo() async {
+    FocusScope.of(context).unfocus();
+
+    if (_verificando) return;
+
+    final valido = _formKey.currentState?.validate() ?? false;
+
+    if (!valido) return;
+
+    setState(() {
+      _verificando = true;
+      _erroLogin = null;
+    });
 
     if (!mounted) return;
 
-    final conta = buscarContaDemo(
-      _emailController.text,
-      _senhaController.text,
-    );
+    final conta = buscarContaDemo(_emailController.text, _senhaController.text);
 
     setState(() {
       _verificando = false;
     });
 
     if (conta == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Conta demonstrativa não encontrada '
-                'ou senha incorreta.',
-          ),
-        ),
-      );
+      const mensagem = 'Conta demonstrativa não encontrada ou senha incorreta.';
+      setState(() {
+        _erroLogin = mensagem;
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text(mensagem)));
 
       return;
     }
 
-    // Seleciona o perfil fictício na sessão.
     AppScope.of(context).iniciarContaDemo(conta);
 
     _abrirAplicativo();
@@ -164,21 +214,14 @@ class _LoginViewState extends State<LoginView> {
   // =====================================
 
   void _abrirCadastro() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) =>
-        const AccountTypeView(),
-      ),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (context) => const AccountTypeView()));
   }
 
   void _abrirRecuperacao() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) =>
-        const ForgotPasswordView(),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (context) => const ForgotPasswordView()));
   }
 
   // =====================================
@@ -207,9 +250,7 @@ class _LoginViewState extends State<LoginView> {
     }
 
     return OutlinedButton.icon(
-      onPressed: _verificando
-          ? null
-          : () => _preencherConta(conta),
+      onPressed: _verificando ? null : () => _preencherConta(conta),
 
       icon: Icon(icone),
 
@@ -234,14 +275,11 @@ class _LoginViewState extends State<LoginView> {
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: 480,
-            ),
+            constraints: const BoxConstraints(maxWidth: 480),
 
             child: Form(
               key: _formKey,
-              autovalidateMode:
-              AutovalidateMode.onUserInteraction,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
 
               child: ListView(
                 padding: const EdgeInsets.all(24),
@@ -271,8 +309,8 @@ class _LoginViewState extends State<LoginView> {
                   const SizedBox(height: 8),
 
                   const Text(
-                    'Escolha uma conta demonstrativa '
-                        'ou continue como visitante.',
+                    'Entre com sua conta Simples Fica '
+                    'ou continue como visitante.',
                     textAlign: TextAlign.center,
                   ),
 
@@ -282,17 +320,13 @@ class _LoginViewState extends State<LoginView> {
                   TextFormField(
                     controller: _emailController,
                     enabled: !_verificando,
-                    keyboardType:
-                    TextInputType.emailAddress,
-                    textInputAction:
-                    TextInputAction.next,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
 
                     decoration: const InputDecoration(
                       labelText: 'E-mail',
-                      hintText:
-                      'cliente@simplesfica.test',
-                      prefixIcon:
-                      Icon(Icons.email_outlined),
+                      hintText: 'nome@exemplo.com',
+                      prefixIcon: Icon(Icons.email_outlined),
                       border: OutlineInputBorder(),
                     ),
 
@@ -309,8 +343,7 @@ class _LoginViewState extends State<LoginView> {
 
                     decoration: InputDecoration(
                       labelText: 'Senha',
-                      prefixIcon:
-                      const Icon(Icons.lock_outline),
+                      prefixIcon: const Icon(Icons.lock_outline),
                       border: const OutlineInputBorder(),
 
                       suffixIcon: IconButton(
@@ -339,127 +372,147 @@ class _LoginViewState extends State<LoginView> {
                     },
                   ),
 
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 16),
+
+                  if (_erroLogin != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFEAEA),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.red.shade300),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            color: Colors.red.shade700,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _erroLogin!,
+                              style: TextStyle(
+                                color: Colors.red.shade900,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
 
                   // BOTÃO ENTRAR
                   SizedBox(
                     width: double.infinity,
 
                     child: ElevatedButton.icon(
-                      onPressed:
-                      _verificando ? null : _entrar,
+                      onPressed: _verificando ? null : _entrar,
 
                       icon: _verificando
                           ? const SizedBox(
-                        height: 18,
-                        width: 18,
+                              height: 18,
+                              width: 18,
 
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
                           : const Icon(Icons.login),
 
-                      label: Text(
-                        _verificando
-                            ? 'Verificando...'
-                            : 'Entrar (demo)',
-                      ),
+                      label: Text(_verificando ? 'Entrando...' : 'Entrar'),
                     ),
                   ),
 
                   const SizedBox(height: 12),
 
                   OutlinedButton.icon(
-                    onPressed: _verificando
-                        ? null
-                        : _entrarComoVisitante,
+                    onPressed: _verificando ? null : _entrarComoVisitante,
 
-                    icon: const Icon(
-                      Icons.explore_outlined,
-                    ),
+                    icon: const Icon(Icons.explore_outlined),
 
-                    label: const Text(
-                      'Continuar como visitante',
-                    ),
+                    label: const Text('Continuar como visitante'),
                   ),
 
                   const SizedBox(height: 16),
 
                   Row(
-                    mainAxisAlignment:
-                    MainAxisAlignment.center,
+                    mainAxisAlignment: MainAxisAlignment.center,
 
                     children: [
                       TextButton(
-                        onPressed: _abrirCadastro,
+                        onPressed: _verificando ? null : _abrirCadastro,
                         child: const Text('Criar conta'),
                       ),
 
                       TextButton(
-                        onPressed: _abrirRecuperacao,
-                        child: const Text(
-                          'Esqueci a senha',
-                        ),
+                        onPressed: _verificando ? null : _abrirRecuperacao,
+                        child: const Text('Esqueci a senha'),
                       ),
                     ],
                   ),
 
                   const SizedBox(height: 22),
 
-                  const Divider(),
+                  if (AppSession.demoEnabled) ...[
+                    const Divider(),
 
-                  const SizedBox(height: 14),
+                    const SizedBox(height: 14),
 
-                  const Text(
-                    'ACESSOS RÁPIDOS DE TESTE',
-                    textAlign: TextAlign.center,
+                    const Text(
+                      'ACESSOS RÁPIDOS DE TESTE',
+                      textAlign: TextAlign.center,
 
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.brown,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.brown,
+                      ),
                     ),
-                  ),
 
-                  const SizedBox(height: 10),
+                    const SizedBox(height: 10),
 
-                  const Text(
-                    'Toque em um perfil para '
-                        'preencher o e-mail e a senha. '
-                        'Depois pressione Entrar.',
-                    textAlign: TextAlign.center,
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
-
-                    children: [
-                      for (final conta in contasDemo)
-                        _botaoContaDemo(conta),
-                    ],
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  const Text(
-                    'MODO DEMONSTRAÇÃO\n'
-                        'As credenciais são fictícias '
-                        'e ficam no código do aplicativo. '
-                        'Nenhuma autenticação real '
-                        'é realizada. Não utilize '
-                        'senhas pessoais nos testes.',
-                    textAlign: TextAlign.center,
-
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF78645C),
+                    const Text(
+                      'Toque em um perfil para '
+                      'preencher e-mail e senha de teste, '
+                      'depois pressione "Entrar (modo demo)".',
+                      textAlign: TextAlign.center,
                     ),
-                  ),
+
+                    const SizedBox(height: 16),
+
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+
+                      children: [
+                        for (final conta in contasDemo) _botaoContaDemo(conta),
+                      ],
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    OutlinedButton.icon(
+                      onPressed: _verificando ? null : _entrarDemo,
+                      icon: const Icon(Icons.science_outlined),
+                      label: const Text('Entrar (modo demo)'),
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    const Text(
+                      'As contas acima são apenas para testes locais de '
+                      'interface. O botão principal "Entrar" autentica '
+                      'diretamente na API.',
+                      textAlign: TextAlign.center,
+
+                      style: TextStyle(fontSize: 12, color: Color(0xFF78645C)),
+                    ),
+                  ],
                 ],
               ),
             ),

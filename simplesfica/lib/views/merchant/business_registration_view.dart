@@ -1,4 +1,7 @@
+import '../../widgets/auth/auth_guard.dart';
+
 import 'package:flutter/material.dart';
+
 import '../../data/categorias_api.dart';
 import '../../models/negocio_demo.dart';
 import '../../state/app_scope.dart';
@@ -37,6 +40,9 @@ class _BusinessFormViewState extends State<BusinessFormView> {
   bool _carregandoCategorias = true;
   bool _erroCategorias = false;
 
+  // Prevents repeated initial category loading.
+  bool _hasLoadedCategories = false;
+
   Future<void> _carregarCategorias() async {
     setState(() {
       _carregandoCategorias = true;
@@ -44,7 +50,9 @@ class _BusinessFormViewState extends State<BusinessFormView> {
     });
 
     try {
-      final categorias = await buscarCategorias();
+      final session = AppScope.of(context);
+
+      final categorias = await buscarCategorias(session.apiClient);
       if (!mounted) return;
 
       // Na edição, recupera a categoria que já estava salva no negócio.
@@ -81,14 +89,32 @@ class _BusinessFormViewState extends State<BusinessFormView> {
     _telefone = TextEditingController(text: n?.telefone ?? '');
     _horarios = TextEditingController(text: n?.horarios ?? '');
     _imagem = TextEditingController(text: n?.imagemUrl ?? '');
-    _carregarCategorias();
+  }
+
+  // Loads categories after inherited dependencies become available.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    if (AppScope.of(context).podeAcessarAreaComerciante &&
+        !_hasLoadedCategories) {
+      _hasLoadedCategories = true;
+      _carregarCategorias();
+    }
   }
 
   @override
   void dispose() {
     for (final c in [
-      _nome, _descricao, _cidade, _bairro, _uf,
-      _endereco, _telefone, _horarios, _imagem,
+      _nome,
+      _descricao,
+      _cidade,
+      _bairro,
+      _uf,
+      _endereco,
+      _telefone,
+      _horarios,
+      _imagem,
     ]) {
       c.dispose();
     }
@@ -96,9 +122,7 @@ class _BusinessFormViewState extends State<BusinessFormView> {
   }
 
   String? _obrigatorio(String? valor) =>
-      (valor == null || valor.trim().isEmpty)
-          ? 'Campo obrigatório.'
-          : null;
+      (valor == null || valor.trim().isEmpty) ? 'Campo obrigatório.' : null;
 
   String? _validarTelefone(String? valor) {
     final numeros = (valor ?? '').replaceAll(RegExp(r'\D'), '');
@@ -130,6 +154,7 @@ class _BusinessFormViewState extends State<BusinessFormView> {
     );
 
     final sessao = AppScope.of(context);
+    if (!sessao.podeAcessarAreaComerciante) return;
     if (original == null) {
       sessao.cadastrarNegocio(negocio);
     } else {
@@ -139,13 +164,13 @@ class _BusinessFormViewState extends State<BusinessFormView> {
   }
 
   Widget _campo(
-      String titulo,
-      TextEditingController controller, {
-        int linhas = 1,
-        bool obrigatorio = true,
-        TextInputType? teclado,
-        String? Function(String?)? validator,
-      }) {
+    String titulo,
+    TextEditingController controller, {
+    int linhas = 1,
+    bool obrigatorio = true,
+    TextInputType? teclado,
+    String? Function(String?)? validator,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: TextFormField(
@@ -165,10 +190,20 @@ class _BusinessFormViewState extends State<BusinessFormView> {
 
   @override
   Widget build(BuildContext context) {
+    final access = AppScope.of(context);
+    if (!access.podeAcessarAreaComerciante) {
+      return const AuthGuard(
+        perfisPermitidos: {},
+        titulo: 'Área do comerciante',
+        child: SizedBox.shrink(),
+      );
+    }
     final editando = widget.negocio != null;
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(title: Text(editando ? 'Editar negócio' : 'Cadastrar negócio')),
+      appBar: AppBar(
+        title: Text(editando ? 'Editar negócio' : 'Cadastrar negócio'),
+      ),
       body: Form(
         key: _formKey,
         autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -180,7 +215,9 @@ class _BusinessFormViewState extends State<BusinessFormView> {
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            const Text('Cadastro local para testar as views. Não será publicado.'),
+            const Text(
+              'Cadastro local para testar as views. Não será publicado.',
+            ),
             const SizedBox(height: 20),
             _campo('Nome do negócio', _nome),
             _campo('Descrição', _descricao, linhas: 3),
@@ -221,34 +258,56 @@ class _BusinessFormViewState extends State<BusinessFormView> {
             const SizedBox(height: 14),
             _campo('Cidade', _cidade),
             _campo('Bairro', _bairro),
-            _campo('UF', _uf, validator: (v) =>
-            (v?.trim().length ?? 0) == 2 ? null : 'Informe 2 letras (ex.: GO).'),
+            _campo(
+              'UF',
+              _uf,
+              validator: (v) => (v?.trim().length ?? 0) == 2
+                  ? null
+                  : 'Informe 2 letras (ex.: GO).',
+            ),
             _campo('Endereço', _endereco),
-            _campo('Telefone com DDD', _telefone,
-                teclado: TextInputType.phone, validator: _validarTelefone),
+            _campo(
+              'Telefone com DDD',
+              _telefone,
+              teclado: TextInputType.phone,
+              validator: _validarTelefone,
+            ),
             _campo('Horários de funcionamento', _horarios, linhas: 3),
-            _campo('URL de foto (referência opcional)', _imagem, obrigatorio: false,
-                teclado: TextInputType.url),
+            _campo(
+              'URL de foto (referência opcional)',
+              _imagem,
+              obrigatorio: false,
+              teclado: TextInputType.url,
+            ),
             const Card(
               child: Padding(
                 padding: EdgeInsets.all(14),
-                child: Row(children: [
-                  Icon(Icons.image_outlined, color: AppTheme.primary),
-                  SizedBox(width: 12),
-                  Expanded(child: Text(
-                    'A foto é apenas uma referência de texto. '
+                child: Row(
+                  children: [
+                    Icon(Icons.image_outlined, color: AppTheme.primary),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'A foto é apenas uma referência de texto. '
                         'Upload e armazenamento de imagens virão com a API.',
-                  )),
-                ]),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 18),
             ElevatedButton.icon(
-              onPressed: _carregandoCategorias || _erroCategorias || _categorias.isEmpty
+              onPressed:
+                  _carregandoCategorias ||
+                      _erroCategorias ||
+                      _categorias.isEmpty
                   ? null
                   : _salvar,
               icon: const Icon(Icons.save_outlined),
-              label: Text(editando ? 'Salvar alterações (demo)' : 'Criar negócio (demo)'),
+              label: Text(
+                editando ? 'Salvar alterações (demo)' : 'Criar negócio (demo)',
+              ),
             ),
           ],
         ),

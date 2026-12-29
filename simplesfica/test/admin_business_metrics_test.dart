@@ -1,13 +1,17 @@
+import 'package:git/data/contas_demo.dart';
+import 'package:git/data/token_storage.dart';
+import 'package:git/state/app_session.dart';
+import 'package:git/state/app_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/models/admin_demo_models.dart';
-import '../lib/models/detalhes_estabelecimento.dart';
-import '../lib/state/admin_business_metrics.dart';
-import '../lib/state/admin_demo_state.dart';
-import '../lib/theme/app_theme.dart';
-import '../lib/views/admin/admin_dashboard_view.dart';
-import '../lib/views/admin/business_management_view.dart';
+import 'package:git/models/admin_demo_models.dart';
+import 'package:git/models/detalhes_estabelecimento.dart';
+import 'package:git/state/admin_business_metrics.dart';
+import 'package:git/state/admin_demo_state.dart';
+import 'package:git/theme/app_theme.dart';
+import 'package:git/views/admin/admin_dashboard_view.dart';
+import 'package:git/views/admin/business_management_view.dart';
 
 void main() {
   group('Classificação administrativa', () {
@@ -106,15 +110,17 @@ void main() {
 
   group('Navegação pelo Dashboard', () {
     testWidgets('Somente prestadores abre lista filtrada', (tester) async {
-      final estado = AdminDemoState();
-
+      final session = AppSession(tokenStorage: InMemoryTokenStorage())
+        ..iniciarContaDemo(contasDemo.last);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: AdminDashboardView(estado: estado),
+        AppScope(
+          notifier: session,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: AdminDashboardView(estado: session.administracao),
+          ),
         ),
       );
-
       final indicador = find.text('Somente prestadores');
 
       // Scrolls the dashboard until the indicator becomes visible.
@@ -192,19 +198,21 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
 
-      estado.dispose();
+      session.dispose();
     });
 
     testWidgets('Suspensos abre lista apenas de suspensos', (tester) async {
-      final estado = AdminDemoState();
-
+      final session = AppSession(tokenStorage: InMemoryTokenStorage())
+        ..iniciarContaDemo(contasDemo.last);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: AdminDashboardView(estado: estado),
+        AppScope(
+          notifier: session,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: AdminDashboardView(estado: session.administracao),
+          ),
         ),
       );
-
       final indicador = find.text('Suspensos');
 
       // Scrolls the dashboard until the indicator becomes visible.
@@ -268,7 +276,7 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
 
-      estado.dispose();
+      session.dispose();
     });
   });
 }

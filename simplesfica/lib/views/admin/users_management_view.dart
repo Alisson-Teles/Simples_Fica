@@ -1,3 +1,6 @@
+import '../../models/conta_demo.dart';
+import '../../widgets/auth/auth_guard.dart';
+import '../../state/app_scope.dart';
 
 import 'package:flutter/material.dart';
 
@@ -20,12 +23,10 @@ class UsersManagementView extends StatefulWidget {
   });
 
   @override
-  State<UsersManagementView> createState() =>
-      _UsersManagementViewState();
+  State<UsersManagementView> createState() => _UsersManagementViewState();
 }
 
-class _UsersManagementViewState
-    extends State<UsersManagementView> {
+class _UsersManagementViewState extends State<UsersManagementView> {
   final _buscaController = TextEditingController();
 
   late String _perfilSelecionado;
@@ -49,7 +50,6 @@ class _UsersManagementViewState
   // RÓTULO DA SITUAÇÃO
   // =====================================
 
-
   String _rotuloStatus(StatusUsuarioAdmin status) {
     switch (status) {
       case StatusUsuarioAdmin.ativo:
@@ -66,31 +66,24 @@ class _UsersManagementViewState
     }
   }
 
-
   // =====================================
   // APLICAR FILTRO DE SITUAÇÃO
   // =====================================
 
-  bool _correspondeStatus(
-      UsuarioAdminDemo usuario,
-      ) {
+  bool _correspondeStatus(UsuarioAdminDemo usuario) {
     switch (_filtroStatus) {
       case 'ativo':
-        return usuario.status ==
-            StatusUsuarioAdmin.ativo;
+        return usuario.status == StatusUsuarioAdmin.ativo;
 
       case 'inativos':
-      // Inclui inativos e bloqueados.
-        return usuario.status !=
-            StatusUsuarioAdmin.ativo;
+        // Inclui inativos e bloqueados.
+        return usuario.status != StatusUsuarioAdmin.ativo;
 
       case 'inativo':
-        return usuario.status ==
-            StatusUsuarioAdmin.inativo;
+        return usuario.status == StatusUsuarioAdmin.inativo;
 
       case 'bloqueado':
-        return usuario.status ==
-            StatusUsuarioAdmin.bloqueado;
+        return usuario.status == StatusUsuarioAdmin.bloqueado;
 
       default:
         return true;
@@ -102,9 +95,9 @@ class _UsersManagementViewState
   // =====================================
 
   Future<void> _alterarUsuario(
-      UsuarioAdminDemo usuario,
-      StatusUsuarioAdmin novoStatus,
-      ) async {
+    UsuarioAdminDemo usuario,
+    StatusUsuarioAdmin novoStatus,
+  ) async {
     if (usuario.perfil == 'Administrador') {
       return;
     }
@@ -116,54 +109,53 @@ class _UsersManagementViewState
     final confirmar = await showDialog<bool>(
       context: context,
 
-      builder: (dialogContext) => AlertDialog(
-        title: const Text(
-          'Alterar situação de teste?',
-        ),
+      builder: protectedBuilder(
+        context,
+        const {TipoAcessoDemo.administrador},
+        'Administração',
+        (dialogContext) => AlertDialog(
+          title: const Text('Alterar situação de teste?'),
 
-        content: Text(
-          'Usuário: ${usuario.nome}\n\n'
-              'Situação atual: '
-              '${_rotuloStatus(usuario.status)}\n'
-              'Nova situação: '
-              '${_rotuloStatus(novoStatus)}\n\n'
-              'Nenhuma conta real será alterada.',
-        ),
-
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop(false);
-            },
-
-            child: const Text('Cancelar'),
+          content: Text(
+            'Usuário: ${usuario.nome}\n\n'
+            'Situação atual: '
+            '${_rotuloStatus(usuario.status)}\n'
+            'Nova situação: '
+            '${_rotuloStatus(novoStatus)}\n\n'
+            'Nenhuma conta real será alterada.',
           ),
 
-          FilledButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop(true);
-            },
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop(false);
+              },
 
-            child: const Text(
-              'Confirmar simulação',
+              child: const Text('Cancelar'),
             ),
-          ),
-        ],
+
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop(true);
+              },
+
+              child: const Text('Confirmar simulação'),
+            ),
+          ],
+        ),
       ),
     );
 
     if (!mounted || confirmar != true) return;
+    if (!AppScope.of(context).podeAcessarAreaAdmin) return;
 
-    widget.estado.alterarStatusUsuario(
-      usuario.id,
-      novoStatus,
-    );
+    widget.estado.alterarStatusUsuario(usuario.id, novoStatus);
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text(
           'Situação demonstrativa atualizada '
-              'e registrada na auditoria local.',
+          'e registrada na auditoria local.',
         ),
       ),
     );
@@ -177,7 +169,7 @@ class _UsersManagementViewState
     if (usuario.perfil == 'Administrador') {
       return const Text(
         'Perfil administrativo protegido '
-            'nesta demonstração.',
+        'nesta demonstração.',
         style: TextStyle(fontSize: 12),
       );
     }
@@ -194,22 +186,19 @@ class _UsersManagementViewState
 
         itemBuilder: (context) {
           return [
-            if (usuario.status !=
-                StatusUsuarioAdmin.ativo)
+            if (usuario.status != StatusUsuarioAdmin.ativo)
               const PopupMenuItem(
                 value: StatusUsuarioAdmin.ativo,
                 child: Text('Ativar (teste)'),
               ),
 
-            if (usuario.status !=
-                StatusUsuarioAdmin.inativo)
+            if (usuario.status != StatusUsuarioAdmin.inativo)
               const PopupMenuItem(
                 value: StatusUsuarioAdmin.inativo,
                 child: Text('Inativar (teste)'),
               ),
 
-            if (usuario.status !=
-                StatusUsuarioAdmin.bloqueado)
+            if (usuario.status != StatusUsuarioAdmin.bloqueado)
               const PopupMenuItem(
                 value: StatusUsuarioAdmin.bloqueado,
                 child: Text('Bloquear (teste)'),
@@ -218,20 +207,13 @@ class _UsersManagementViewState
         },
 
         child: const Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 8,
-          ),
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
 
           child: Row(
             mainAxisSize: MainAxisSize.min,
 
             children: [
-              Icon(
-                Icons.edit_outlined,
-                size: 18,
-                color: AppTheme.primary,
-              ),
+              Icon(Icons.edit_outlined, size: 18, color: AppTheme.primary),
 
               SizedBox(width: 8),
 
@@ -243,10 +225,7 @@ class _UsersManagementViewState
                 ),
               ),
 
-              Icon(
-                Icons.arrow_drop_down,
-                color: AppTheme.primary,
-              ),
+              Icon(Icons.arrow_drop_down, color: AppTheme.primary),
             ],
           ),
         ),
@@ -267,8 +246,7 @@ class _UsersManagementViewState
         padding: const EdgeInsets.all(14),
 
         child: Column(
-          crossAxisAlignment:
-          CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
 
           children: [
             Text(
@@ -282,10 +260,7 @@ class _UsersManagementViewState
 
             const SizedBox(height: 6),
 
-            Text(
-              usuario.email,
-              overflow: TextOverflow.ellipsis,
-            ),
+            Text(usuario.email, overflow: TextOverflow.ellipsis),
 
             const SizedBox(height: 10),
 
@@ -294,14 +269,12 @@ class _UsersManagementViewState
               runSpacing: 6,
 
               children: [
-                Chip(
-                  label: Text(usuario.perfil),
-                ),
+                Chip(label: Text(usuario.perfil)),
 
                 Chip(
                   label: Text(
                     '${_rotuloStatus(usuario.status)} '
-                        '(demo)',
+                    '(demo)',
                   ),
                 ),
               ],
@@ -322,42 +295,39 @@ class _UsersManagementViewState
 
   @override
   Widget build(BuildContext context) {
+    final access = AppScope.of(context);
+    if (!access.podeAcessarAreaAdmin ||
+        !identical(access.administracao, widget.estado)) {
+      return const AuthGuard(
+        perfisPermitidos: {},
+        titulo: 'Administração',
+        child: SizedBox.shrink(),
+      );
+    }
     return AnimatedBuilder(
       animation: widget.estado,
 
       builder: (context, _) {
-        final termo = _buscaController.text
-            .trim()
-            .toLowerCase();
+        final termo = _buscaController.text.trim().toLowerCase();
 
-        final usuarios = widget.estado.usuarios.where(
-              (usuario) {
-            final correspondeBusca =
-                usuario.nome
-                    .toLowerCase()
-                    .contains(termo) ||
-                    usuario.email
-                        .toLowerCase()
-                        .contains(termo);
+        final usuarios = widget.estado.usuarios.where((usuario) {
+          final correspondeBusca =
+              usuario.nome.toLowerCase().contains(termo) ||
+              usuario.email.toLowerCase().contains(termo);
 
-            final correspondePerfil =
-                _perfilSelecionado == 'Todos' ||
-                    usuario.perfil == _perfilSelecionado;
+          final correspondePerfil =
+              _perfilSelecionado == 'Todos' ||
+              usuario.perfil == _perfilSelecionado;
 
-            return correspondeBusca &&
-                correspondePerfil &&
-                _correspondeStatus(usuario);
-          },
-        ).toList();
+          return correspondeBusca &&
+              correspondePerfil &&
+              _correspondeStatus(usuario);
+        }).toList();
 
         return Scaffold(
           backgroundColor: AppTheme.background,
 
-          appBar: AppBar(
-            title: const Text(
-              'Gerenciar usuários',
-            ),
-          ),
+          appBar: AppBar(title: const Text('Gerenciar usuários')),
 
           body: ListView(
             padding: const EdgeInsets.all(16),
@@ -371,31 +341,26 @@ class _UsersManagementViewState
                   padding: const EdgeInsets.all(14),
 
                   child: Column(
-                    crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
 
                     children: [
                       const Text(
                         'Resumo de clientes',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: TextStyle(fontWeight: FontWeight.bold),
                       ),
 
                       const SizedBox(height: 8),
 
-                      Text(
-                        'Total: ${widget.estado.clientes}',
-                      ),
+                      Text('Total: ${widget.estado.clientes}'),
 
                       Text(
                         'Ativos: '
-                            '${widget.estado.clientesAtivos}',
+                        '${widget.estado.clientesAtivos}',
                       ),
 
                       Text(
                         'Inativos: '
-                            '${widget.estado.clientesInativos}',
+                        '${widget.estado.clientesInativos}',
                       ),
                     ],
                   ),
@@ -433,15 +398,9 @@ class _UsersManagementViewState
                 ),
 
                 items: const [
-                  DropdownMenuItem(
-                    value: 'Todos',
-                    child: Text('Todos'),
-                  ),
+                  DropdownMenuItem(value: 'Todos', child: Text('Todos')),
 
-                  DropdownMenuItem(
-                    value: 'Cliente',
-                    child: Text('Cliente'),
-                  ),
+                  DropdownMenuItem(value: 'Cliente', child: Text('Cliente')),
 
                   DropdownMenuItem(
                     value: 'Comerciante',
@@ -456,8 +415,7 @@ class _UsersManagementViewState
 
                 onChanged: (valor) {
                   setState(() {
-                    _perfilSelecionado =
-                        valor ?? 'Todos';
+                    _perfilSelecionado = valor ?? 'Todos';
                   });
                 },
               ),
@@ -475,21 +433,13 @@ class _UsersManagementViewState
                 ),
 
                 items: const [
-                  DropdownMenuItem(
-                    value: 'todos',
-                    child: Text('Todas'),
-                  ),
+                  DropdownMenuItem(value: 'todos', child: Text('Todas')),
 
-                  DropdownMenuItem(
-                    value: 'ativo',
-                    child: Text('Ativos'),
-                  ),
+                  DropdownMenuItem(value: 'ativo', child: Text('Ativos')),
 
                   DropdownMenuItem(
                     value: 'inativos',
-                    child: Text(
-                      'Inativos (inclui bloqueados)',
-                    ),
+                    child: Text('Inativos (inclui bloqueados)'),
                   ),
 
                   DropdownMenuItem(
@@ -514,10 +464,8 @@ class _UsersManagementViewState
 
               Text(
                 '${usuarios.length} usuário(s) '
-                    'encontrado(s)',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                ),
+                'encontrado(s)',
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
 
               const SizedBox(height: 12),
@@ -529,7 +477,7 @@ class _UsersManagementViewState
 
                     child: Text(
                       'Nenhum usuário encontrado '
-                          'com os filtros selecionados.',
+                      'com os filtros selecionados.',
                     ),
                   ),
                 )
@@ -540,15 +488,12 @@ class _UsersManagementViewState
 
               const Text(
                 'Os estados desta lista são '
-                    'demonstrativos. Ativar, inativar '
-                    'ou bloquear aqui não altera '
-                    'o login real de nenhuma pessoa.',
+                'demonstrativos. Ativar, inativar '
+                'ou bloquear aqui não altera '
+                'o login real de nenhuma pessoa.',
                 textAlign: TextAlign.center,
 
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF78645C),
-                ),
+                style: TextStyle(fontSize: 12, color: Color(0xFF78645C)),
               ),
             ],
           ),

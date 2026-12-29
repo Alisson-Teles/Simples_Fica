@@ -1,9 +1,18 @@
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:http/http.dart' as http;
+
+import '../data/contas_demo.dart';
+
+import '../data/api_client.dart';
+import '../data/auth_api.dart';
 import '../data/detalhes_mock.dart';
 import '../data/estabelecimentos_mock.dart';
+import '../data/token_storage.dart';
 
+import '../models/auth_models.dart';
 import '../models/conta_demo.dart';
 import '../models/detalhes_estabelecimento.dart';
 import '../models/estabelecimento.dart';
@@ -18,11 +27,99 @@ class AppSession extends ChangeNotifier {
   // ETAPA 6 - ADMINISTRAÇÃO COMPARTILHADA
   // ==========================================
 
-  final AdminDemoState administracao = AdminDemoState();
+  // Demo profiles share a sandbox. Each API identity and the guest have their own.
+  final _catalogs = <String, _LocalCatalog>{};
+  String get _scope => ehModoDemo ? 'demo' : _chaveContaFavoritos;
+  _LocalCatalog get _catalog => _catalogs.putIfAbsent(_scope, () {
+    final key = _scope;
+    final state = AdminDemoState(
+      canManage: () => key == _scope && podeAcessarAreaAdmin,
+      canSync: (id) =>
+          key == _scope &&
+          podeAcessarAreaComerciante &&
+          _negocios.any((item) => item.id == id),
+    )..addListener(_avisarAlteracoes);
+    return _LocalCatalog(state);
+  });
+  AdminDemoState get administracao => _catalog.admin;
+  static const demoEnabled =
+      kDebugMode && bool.fromEnvironment('ENABLE_DEMO', defaultValue: true);
+  int _version = 0;
+  int get sessionVersion => _version;
+  bool _disposed = false;
+  Object? _operation;
+  Future<void> _storageTail = Future.value();
 
-  AppSession() {
-    administracao.addListener(_avisarAlteracoes);
+  // Serialize reads, writes and clears even when a network call is superseded.
+  Future<T> _storage<T>(Future<T> Function() action) {
+    final next = _storageTail.then((_) => action());
+    _storageTail = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
   }
+
+  Future<void> _clearCredentials() async {
+    final version = _version;
+    try {
+      await _storage(_tokenStorage.clear);
+    } catch (_) {
+      if (!_disposed && version == _version) {
+        _avisoSessao =
+            'Falha ao apagar a sessão local. Verifique o armazenamento seguro.';
+        notifyListeners();
+      }
+    }
+  }
+
+  void _invalidate() {
+    _version++;
+    _operation = null;
+    _restaurandoSessao = false;
+    _limparEstadoAuthMemoria();
+  }
+
+  void _check(int version) {
+    if (_disposed || version != _version) {
+      throw const ApiException(message: 'Operação de sessão cancelada.');
+    }
+  }
+
+  late final ApiClient _apiClient;
+  late final AuthApi _authApi;
+  late final TokenStorage _tokenStorage;
+
+  // Indicates whether this session owns the HTTP client.
+  late final bool _ownsApiClient;
+
+  final DateTime Function() _clock;
+
+  AppSession({
+    DateTime Function()? clock,
+    ApiClient? apiClient,
+    http.Client? transport,
+    String? baseUrl,
+    AuthApi? authApi,
+    TokenStorage? tokenStorage,
+  }) : _clock = clock ?? DateTime.now {
+    _tokenStorage = tokenStorage ?? SecureTokenStorage();
+
+    // The session owns the client only when it creates it.
+    _ownsApiClient = apiClient == null;
+
+    _apiClient =
+        apiClient ??
+        ApiClient(
+          client: transport,
+          baseUrl: baseUrl,
+          tokenProvider: () => token,
+          sessionVersion: () => _version,
+          allowAuthentication: () => !_disposed && !ehModoDemo,
+          onUnauthorized: _tratarNaoAutorizado,
+        );
+
+    _authApi = authApi ?? AuthApi(_apiClient);
+  }
+
+  ApiClient get apiClient => _apiClient;
 
   void _avisarAlteracoes() {
     notifyListeners();
@@ -30,8 +127,22 @@ class AppSession extends ChangeNotifier {
 
   @override
   void dispose() {
-    administracao.removeListener(_avisarAlteracoes);
-    administracao.dispose();
+    // Cancels the automatic session expiration timer.
+    _sessionExpirationTimer?.cancel();
+    _sessionExpirationTimer = null;
+
+    _disposed = true;
+    _invalidate();
+    for (final catalog in _catalogs.values) {
+      catalog.admin.removeListener(_avisarAlteracoes);
+      catalog.admin.dispose();
+    }
+
+    // Closes the HTTP client only if it belongs to this session.
+    if (_ownsApiClient) {
+      _apiClient.close();
+    }
+
     super.dispose();
   }
 
@@ -47,10 +158,7 @@ class AppSession extends ChangeNotifier {
 
     return List.unmodifiable(
       todos.where(
-            (estabelecimento) =>
-            administracao.negocioVisivel(
-              estabelecimento.id,
-            ),
+        (estabelecimento) => administracao.negocioVisivel(estabelecimento.id),
       ),
     );
   }
@@ -60,9 +168,7 @@ class AppSession extends ChangeNotifier {
   }
 
   bool ehNegocioLocal(int id) {
-    return _negocios.any(
-          (negocio) => negocio.id == id,
-    );
+    return _negocios.any((negocio) => negocio.id == id);
   }
 
   Estabelecimento? estabelecimentoPorId(int id) {
@@ -97,9 +203,7 @@ class AppSession extends ChangeNotifier {
     return detalhesMock[id];
   }
 
-  Estabelecimento _converterEstabelecimento(
-      NegocioDemo negocio,
-      ) {
+  Estabelecimento _converterEstabelecimento(NegocioDemo negocio) {
     return Estabelecimento(
       id: negocio.id,
       nome: negocio.nome,
@@ -119,19 +223,15 @@ class AppSession extends ChangeNotifier {
   // ETAPA 4 - CONTAS DEMONSTRATIVAS
   // ==========================================
 
-  TipoAcessoDemo _tipoAcesso =
-      TipoAcessoDemo.visitante;
+  TipoAcessoDemo _tipoAcesso = TipoAcessoDemo.visitante;
 
   TipoAcessoDemo get tipoAcesso => _tipoAcesso;
 
-  bool get ehVisitante =>
-      _tipoAcesso == TipoAcessoDemo.visitante;
+  bool get ehVisitante => _tipoAcesso == TipoAcessoDemo.visitante;
 
-  bool get ehComerciante =>
-      _tipoAcesso == TipoAcessoDemo.comerciante;
+  bool get ehComerciante => _tipoAcesso == TipoAcessoDemo.comerciante;
 
-  bool get ehAdministrador =>
-      _tipoAcesso == TipoAcessoDemo.administrador;
+  bool get ehAdministrador => _tipoAcesso == TipoAcessoDemo.administrador;
 
   UsuarioPerfil _perfil = const UsuarioPerfil(
     nome: 'Visitante',
@@ -147,15 +247,10 @@ class AppSession extends ChangeNotifier {
 
   String _chaveContaFavoritos = 'visitante';
 
-  final Map<String, Set<int>> _favoritosPorConta = {
-    'visitante': <int>{},
-  };
+  final Map<String, Set<int>> _favoritosPorConta = {'visitante': <int>{}};
 
   Set<int> get _favoritosAtuais {
-    return _favoritosPorConta.putIfAbsent(
-      _chaveContaFavoritos,
-          () => <int>{},
-    );
+    return _favoritosPorConta.putIfAbsent(_chaveContaFavoritos, () => <int>{});
   }
 
   Set<int> get favoritos {
@@ -183,16 +278,354 @@ class AppSession extends ChangeNotifier {
   }
 
   // ==========================================
-  // ETAPA 4/7 - ENTRAR E SAIR
+  // AUTENTICAÇÃO REAL (API) E PERMISSÕES
   // ==========================================
 
+  String? _token;
+  DateTime? _tokenExpiraEm;
+  UsuarioApi? _usuarioApi;
+
+  // Indicates whether the user explicitly entered demo mode.
+  bool _isDemoMode = false;
+  // Controls automatic session expiration.
+  Timer? _sessionExpirationTimer;
+  bool _restaurandoSessao = false;
+  String? _erroAutenticacao;
+  String? _avisoSessao;
+
+  String? get token => ehAutenticado ? _token : null;
+  DateTime? get tokenExpiraEm => _tokenExpiraEm;
+  UsuarioApi? get usuarioApi => _usuarioApi;
+  bool get restaurandoSessao => _restaurandoSessao;
+  String? get erroAutenticacao => _erroAutenticacao;
+  String? get avisoSessao => _avisoSessao;
+
+  bool get tokenExpirado {
+    final expiraEm = _tokenExpiraEm;
+    if (expiraEm == null) return false;
+    return !_clock().toUtc().isBefore(expiraEm);
+  }
+
+  bool get ehAutenticado =>
+      !_disposed &&
+      !_isDemoMode &&
+      _usuarioApi != null &&
+      _token != null &&
+      _token!.isNotEmpty &&
+      !tokenExpirado;
+
+  bool get ehModoDemo =>
+      !_disposed && demoEnabled && _isDemoMode && !ehVisitante;
+
+  // Allows access only through a valid session or explicit demo mode.
+  bool get _hasValidAccess => ehAutenticado || ehModoDemo;
+
+  bool get podeEditarPerfil => _hasValidAccess && !ehVisitante;
+
+  bool get podeAcessarAreaComerciante => _hasValidAccess && ehComerciante;
+
+  bool get podeAcessarAreaAdmin => _hasValidAccess && ehAdministrador;
+
+  bool temPermissao(Set<TipoAcessoDemo> perfisPermitidos) {
+    if (ehVisitante) {
+      return perfisPermitidos.contains(TipoAcessoDemo.visitante);
+    }
+
+    if (!_hasValidAccess) {
+      return false;
+    }
+
+    return perfisPermitidos.contains(tipoAcesso);
+  }
+
+  bool temPermissaoAutenticada(Set<TipoAcessoDemo> perfisPermitidos) {
+    return ehAutenticado && perfisPermitidos.contains(_usuarioApi!.tipo);
+  }
+
+  String? consumirAvisoSessao() {
+    final aviso = _avisoSessao;
+    _avisoSessao = null;
+    return aviso;
+  }
+
+  // Schedules automatic expiration of the current session.
+  void _scheduleSessionExpiration() {
+    _sessionExpirationTimer?.cancel();
+
+    final expiration = _tokenExpiraEm;
+
+    if (expiration == null) {
+      return;
+    }
+
+    final remainingTime = expiration.difference(_clock().toUtc());
+
+    _sessionExpirationTimer = Timer(
+      remainingTime.isNegative ? Duration.zero : remainingTime,
+      () {
+        if (tokenExpirado) {
+          unawaited(_expireCurrentSession());
+        } else {
+          _scheduleSessionExpiration();
+        }
+      },
+    );
+  }
+
+  // Invalidates an expired session and clears stored credentials.
+  Future<void> _expireCurrentSession() async {
+    if (!tokenExpirado) return;
+
+    await _leave('Sua sessão expirou. Faça login novamente.');
+  }
+
+  // Revalidates session expiration when the app resumes.
+  Future<void> validateSessionExpiration() async {
+    if (_token == null) {
+      return;
+    }
+
+    if (tokenExpirado) {
+      await _expireCurrentSession();
+      return;
+    }
+
+    _scheduleSessionExpiration();
+  }
+
+  void _limparEstadoAuthMemoria() {
+    // Cancels the expiration timer of the previous session.
+    _sessionExpirationTimer?.cancel();
+    _sessionExpirationTimer = null;
+
+    _token = null;
+    _tokenExpiraEm = null;
+    _usuarioApi = null;
+    _erroAutenticacao = null;
+    _isDemoMode = false;
+  }
+
+  Future<void> _tratarNaoAutorizado(String mensagem) async {
+    if (!_disposed && _token != null) await _leave(mensagem);
+  }
+
+  void _aplicarUsuarioEmMemoria({
+    required String token,
+    required DateTime? expiraEm,
+    required UsuarioApi usuario,
+  }) {
+    // Disables demo mode when a real session is established.
+    _isDemoMode = false;
+
+    _token = token;
+    _tokenExpiraEm = expiraEm?.toUtc();
+    _usuarioApi = usuario;
+    _tipoAcesso = usuario.tipo;
+    _chaveContaFavoritos = 'api:${usuario.id}';
+    _perfil = UsuarioPerfil(
+      nome: usuario.nome,
+      email: usuario.email,
+      telefone: usuario.telefone,
+    );
+    _erroAutenticacao = null;
+    _avisoSessao = null;
+
+    // Schedules expiration for the authenticated session.
+    _scheduleSessionExpiration();
+  }
+
+  // Only one authentication operation may run per session generation.
+  Future<T> _exclusive<T>(Future<T> Function(int) run) async {
+    if (_disposed || _operation != null) {
+      throw const ApiException(message: 'Operação de sessão indisponível.');
+    }
+    final ticket = Object();
+    _operation = ticket;
+    final version = _version;
+    _erroAutenticacao = null;
+    try {
+      return await run(version);
+    } on ApiException catch (error) {
+      if (!_disposed && version == _version) {
+        _erroAutenticacao = error.message;
+        notifyListeners();
+      }
+      rethrow;
+    } finally {
+      if (_operation == ticket) _operation = null;
+    }
+  }
+
+  Future<void> _authenticate(
+    Future<AuthResponse> Function() request,
+  ) => _exclusive((version) async {
+    final auth = await request();
+    _check(version);
+    if (!auth.usuario.estaAtivo ||
+        auth.usuario.tipo == TipoAcessoDemo.visitante) {
+      throw const ApiException(statusCode: 403, message: 'Conta sem acesso.');
+    }
+    final expiry = auth.expiraEm;
+    if (expiry == null || !expiry.isAfter(_clock().toUtc())) {
+      throw const ApiException(message: 'Sessão sem validade ou já expirada.');
+    }
+    try {
+      await _storage(() async {
+        _check(version);
+        await _tokenStorage.saveSession(token: auth.token, expiraEm: expiry);
+        if (_disposed) await _tokenStorage.clear();
+      });
+    } catch (_) {
+      _check(version);
+      await _leave('Falha ao salvar a sessão.');
+      throw const ApiException(message: 'Falha ao salvar a sessão.');
+    }
+    _check(version);
+    if (!expiry.isAfter(_clock().toUtc())) {
+      await _leave('Sessão expirada.');
+      throw const ApiException(message: 'Sessão expirada.');
+    }
+    _version++;
+    _aplicarUsuarioEmMemoria(
+      token: auth.token,
+      expiraEm: expiry,
+      usuario: auth.usuario,
+    );
+    notifyListeners();
+  });
+
+  Future<void> registrar(RegistrarRequest request) async {
+    _rejectDemoEmail(request.email);
+    await _authenticate(() => _authApi.registrar(request));
+  }
+
+  void _rejectDemoEmail(String email) {
+    if (email.trim().toLowerCase().endsWith('@simplesfica.test')) {
+      throw const ApiException(
+        message: 'Use o modo demo para contas de teste.',
+      );
+    }
+  }
+
+  Future<void> login(String email, String senha) async {
+    _rejectDemoEmail(email);
+    await _authenticate(
+      () => _authApi.login(LoginRequest(email: email, senha: senha)),
+    );
+  }
+
+  Future<bool> restaurarSessao() async {
+    if (_disposed || !ehVisitante || _operation != null) return false;
+    try {
+      return await _exclusive<bool>((version) async {
+        _restaurandoSessao = true;
+        _avisoSessao = null;
+        try {
+          final saved = await _storage(
+            () async => (
+              await _tokenStorage.readToken(),
+              await _tokenStorage.readExpiration(),
+            ),
+          );
+          _check(version);
+          final value = saved.$1;
+          final expiry = saved.$2;
+          if (value == null || value.trim().isEmpty) return false;
+          if (expiry == null || !expiry.isAfter(_clock().toUtc())) {
+            await _leave('Sua sessão expirou. Faça login novamente.');
+            return false;
+          }
+          final user = await _authApi.me(tokenOverride: value);
+          _check(version);
+          if (!user.estaAtivo ||
+              user.tipo == TipoAcessoDemo.visitante ||
+              !expiry.isAfter(_clock().toUtc())) {
+            await _leave('Sessão inválida ou expirada.');
+            return false;
+          }
+          _version++;
+          _aplicarUsuarioEmMemoria(
+            token: value,
+            expiraEm: expiry,
+            usuario: user,
+          );
+          return true;
+        } on ApiException catch (e) {
+          if (version == _version &&
+              (e.isUnauthorized || e.isForbidden || e.isNotFound)) {
+            await _leave(
+              e.isUnauthorized
+                  ? 'Sua sessão expirou. Faça login novamente.'
+                  : e.message,
+            );
+          }
+          rethrow;
+        } catch (_) {
+          throw const ApiException(message: 'Falha ao recuperar a sessão.');
+        } finally {
+          if (!_disposed &&
+              _restaurandoSessao &&
+              (version == _version || ehAutenticado)) {
+            _restaurandoSessao = false;
+            notifyListeners();
+          }
+        }
+      });
+    } on ApiException {
+      return false;
+    }
+  }
+
+  Future<void> atualizarUsuarioAutenticado() => _exclusive((version) async {
+    if (!ehAutenticado) {
+      throw const ApiException(statusCode: 401, message: 'Sessão inválida.');
+    }
+    try {
+      final user = await _authApi.me();
+      _check(version);
+      if (!ehAutenticado ||
+          !user.estaAtivo ||
+          user.id != _usuarioApi!.id ||
+          user.tipo == TipoAcessoDemo.visitante) {
+        throw const ApiException(statusCode: 403, message: 'Conta sem acesso.');
+      }
+      if (user.tipo != tipoAcesso) _version++;
+      _aplicarUsuarioEmMemoria(
+        token: _token!,
+        expiraEm: _tokenExpiraEm,
+        usuario: user,
+      );
+      notifyListeners();
+    } on ApiException catch (e) {
+      if (version == _version &&
+          (e.isUnauthorized || e.isForbidden || e.isNotFound)) {
+        await _leave(e.message);
+      }
+      rethrow;
+    }
+  });
+
+  Future<void> encerrarSessao() => _leave(null);
+
   void iniciarContaDemo(ContaDemo conta) {
+    if (_disposed || !demoEnabled || !contasDemo.contains(conta)) {
+      throw const ApiException(
+        statusCode: 403,
+        message: 'Modo demo indisponível.',
+      );
+    }
+    _invalidate();
+    unawaited(_clearCredentials());
+
+    // Explicitly enables demo mode.
+    _isDemoMode = true;
+
+    _avisoSessao = null;
     _tipoAcesso = conta.tipo;
 
     // Não utiliza o e-mail editável do perfil.
     // A chave permanece estável durante o teste.
-    _chaveContaFavoritos =
-        conta.email.trim().toLowerCase();
+    _chaveContaFavoritos = 'demo:${conta.email.trim().toLowerCase()}';
 
     _perfil = UsuarioPerfil(
       nome: conta.nome,
@@ -208,7 +641,12 @@ class AppSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  void entrarComoVisitante() {
+  void entrarComoVisitante() => unawaited(_leave(null));
+
+  Future<void> _leave(String? notice) {
+    if (_disposed) return Future.value();
+    _invalidate();
+    _avisoSessao = notice;
     _tipoAcesso = TipoAcessoDemo.visitante;
     _chaveContaFavoritos = 'visitante';
 
@@ -218,8 +656,9 @@ class AppSession extends ChangeNotifier {
       telefone: '',
     );
 
-    // Não apagamos favoritos ou cadastros.
+    final cleared = _clearCredentials();
     notifyListeners();
+    return cleared;
   }
 
   void encerrarAcesso() {
@@ -227,6 +666,9 @@ class AppSession extends ChangeNotifier {
   }
 
   void atualizarPerfil(UsuarioPerfil novoPerfil) {
+    if (!podeEditarPerfil) {
+      throw const ApiException(statusCode: 403, message: 'Perfil restrito.');
+    }
     _perfil = novoPerfil;
     notifyListeners();
   }
@@ -265,16 +707,21 @@ class AppSession extends ChangeNotifier {
   // ETAPA 5 - NEGÓCIOS DO COMERCIANTE
   // ==========================================
 
-  final List<NegocioDemo> _negocios = [];
-  final List<VendaDemo> _vendas = [];
-  final Set<int> _rascunhosAnuncios = {};
+  List<NegocioDemo> get _negocios => _catalog.businesses;
+  List<VendaDemo> get _vendas => _catalog.sales;
+  Set<int> get _rascunhosAnuncios => _catalog.drafts;
 
-  int _proximoNegocioId = 100;
-  int _proximaOfertaId = 1000;
-  int _proximaVendaId = 1;
+  void _requireMerchantAccess() {
+    if (!podeAcessarAreaComerciante) {
+      throw const ApiException(
+        statusCode: 403,
+        message: 'Área exclusiva do comerciante.',
+      );
+    }
+  }
 
   List<NegocioDemo> get negocios {
-    if (ehVisitante) {
+    if (!podeAcessarAreaComerciante) {
       return const [];
     }
 
@@ -282,14 +729,16 @@ class AppSession extends ChangeNotifier {
   }
 
   List<VendaDemo> vendasDoNegocio(int negocioId) {
+    if (!podeAcessarAreaComerciante) return const [];
     return List.unmodifiable(
-      _vendas.where(
-            (venda) => venda.negocioId == negocioId,
-      ),
+      _vendas.where((venda) => venda.negocioId == negocioId),
     );
   }
 
   NegocioDemo? negocioPorId(int id) {
+    if (!podeAcessarAreaComerciante && !negocioDisponivelPublicamente(id)) {
+      return null;
+    }
     for (final negocio in _negocios) {
       if (negocio.id == id) {
         return negocio;
@@ -300,15 +749,14 @@ class AppSession extends ChangeNotifier {
   }
 
   int cadastrarNegocio(NegocioDemo novo) {
-    final id = _proximoNegocioId++;
+    _requireMerchantAccess();
+    final id = _catalog.nextBusiness++;
 
     final salvo = novo.copyWith(id: id);
 
     _negocios.add(salvo);
 
-    administracao.sincronizarNegocioComerciante(
-      salvo,
-    );
+    administracao.sincronizarNegocioComerciante(salvo);
 
     notifyListeners();
 
@@ -316,9 +764,8 @@ class AppSession extends ChangeNotifier {
   }
 
   void atualizarNegocio(NegocioDemo negocio) {
-    final index = _negocios.indexWhere(
-          (item) => item.id == negocio.id,
-    );
+    _requireMerchantAccess();
+    final index = _negocios.indexWhere((item) => item.id == negocio.id);
 
     if (index < 0) {
       throw StateError('Negócio não encontrado.');
@@ -326,25 +773,20 @@ class AppSession extends ChangeNotifier {
 
     _negocios[index] = negocio.copyWith();
 
-    administracao.sincronizarNegocioComerciante(
-      _negocios[index],
-    );
+    administracao.sincronizarNegocioComerciante(_negocios[index]);
 
     notifyListeners();
   }
 
   void removerNegocio(int id) {
-    _negocios.removeWhere(
-          (negocio) => negocio.id == id,
-    );
+    _requireMerchantAccess();
+    if (negocioPorId(id) == null) return;
+    administracao.removerNegocioComerciante(id);
+    _negocios.removeWhere((negocio) => negocio.id == id);
 
-    _vendas.removeWhere(
-          (venda) => venda.negocioId == id,
-    );
+    _vendas.removeWhere((venda) => venda.negocioId == id);
 
     _rascunhosAnuncios.remove(id);
-
-    administracao.removerNegocioComerciante(id);
 
     notifyListeners();
   }
@@ -354,65 +796,48 @@ class AppSession extends ChangeNotifier {
   // ==========================================
 
   void salvarOferta(int negocioId, Oferta oferta) {
+    _requireMerchantAccess();
     final negocio = negocioPorId(negocioId);
 
     if (negocio == null) {
       throw StateError('Negócio não encontrado.');
     }
 
-    final ofertas = List<Oferta>.from(
-      negocio.ofertas,
-    );
+    final ofertas = List<Oferta>.from(negocio.ofertas);
 
-    final index = ofertas.indexWhere(
-          (item) => item.id == oferta.id,
-    );
+    final index = ofertas.indexWhere((item) => item.id == oferta.id);
 
     if (index >= 0) {
       ofertas[index] = oferta;
     } else {
-      ofertas.add(
-        oferta.copyWith(
-          id: _proximaOfertaId++,
-        ),
-      );
+      ofertas.add(oferta.copyWith(id: _catalog.nextOffer++));
     }
 
-    atualizarNegocio(
-      negocio.copyWith(ofertas: ofertas),
-    );
+    atualizarNegocio(negocio.copyWith(ofertas: ofertas));
   }
 
-  void excluirOferta(
-      int negocioId,
-      int ofertaId,
-      ) {
+  void excluirOferta(int negocioId, int ofertaId) {
+    _requireMerchantAccess();
     final negocio = negocioPorId(negocioId);
 
     if (negocio == null) return;
 
     final ofertas = negocio.ofertas
-        .where(
-          (oferta) => oferta.id != ofertaId,
-    )
+        .where((oferta) => oferta.id != ofertaId)
         .toList();
 
     substituirOfertas(negocioId, ofertas);
   }
 
-  void alterarStatusOferta(
-      int negocioId,
-      int ofertaId,
-      ) {
+  void alterarStatusOferta(int negocioId, int ofertaId) {
+    _requireMerchantAccess();
     final negocio = negocioPorId(negocioId);
 
     if (negocio == null) return;
 
     final ofertas = negocio.ofertas.map((oferta) {
       if (oferta.id == ofertaId) {
-        return oferta.copyWith(
-          ativo: !oferta.ativo,
-        );
+        return oferta.copyWith(ativo: !oferta.ativo);
       }
 
       return oferta;
@@ -421,30 +846,23 @@ class AppSession extends ChangeNotifier {
     substituirOfertas(negocioId, ofertas);
   }
 
-  void substituirOfertas(
-      int negocioId,
-      List<Oferta> ofertas,
-      ) {
+  void substituirOfertas(int negocioId, List<Oferta> ofertas) {
+    _requireMerchantAccess();
     final negocio = negocioPorId(negocioId);
 
     if (negocio == null) {
       throw StateError('Negócio não encontrado.');
     }
 
-    atualizarNegocio(
-      negocio.copyWith(ofertas: ofertas),
-    );
+    atualizarNegocio(negocio.copyWith(ofertas: ofertas));
   }
 
   // ==========================================
   // ETAPA 5 - VENDAS
   // ==========================================
 
-  void registrarVenda(
-      int negocioId,
-      int ofertaId,
-      int quantidade,
-      ) {
+  void registrarVenda(int negocioId, int ofertaId, int quantidade) {
+    _requireMerchantAccess();
     if (quantidade <= 0) {
       throw StateError('Quantidade inválida.');
     }
@@ -456,10 +874,8 @@ class AppSession extends ChangeNotifier {
     }
 
     final oferta = negocio.ofertas.firstWhere(
-          (item) => item.id == ofertaId,
-      orElse: () => throw StateError(
-        'Oferta não encontrada.',
-      ),
+      (item) => item.id == ofertaId,
+      orElse: () => throw StateError('Oferta não encontrada.'),
     );
 
     if (!oferta.ativo) {
@@ -479,9 +895,7 @@ class AppSession extends ChangeNotifier {
 
       final ofertas = negocio.ofertas.map((item) {
         if (item.id == ofertaId) {
-          return item.copyWith(
-            estoque: estoque - quantidade,
-          );
+          return item.copyWith(estoque: estoque - quantidade);
         }
 
         return item;
@@ -493,7 +907,7 @@ class AppSession extends ChangeNotifier {
     _vendas.insert(
       0,
       VendaDemo(
-        id: _proximaVendaId++,
+        id: _catalog.nextSale++,
         negocioId: negocioId,
         ofertaId: ofertaId,
         nomeOferta: oferta.nome,
@@ -507,10 +921,8 @@ class AppSession extends ChangeNotifier {
   }
 
   double receitaDemo(int negocioId) {
-    return vendasDoNegocio(negocioId).fold<double>(
-      0,
-          (total, venda) => total + venda.total,
-    );
+    return vendasDoNegocio(negocioId)
+        .fold<double>(0, (total, venda) => total + venda.total);
   }
 
   // ==========================================
@@ -518,10 +930,14 @@ class AppSession extends ChangeNotifier {
   // ==========================================
 
   bool anuncioEmPrevia(int negocioId) {
-    return _rascunhosAnuncios.contains(negocioId);
+    return podeAcessarAreaComerciante && _rascunhosAnuncios.contains(negocioId);
   }
 
   void alternarPreviaAnuncio(int negocioId) {
+    _requireMerchantAccess();
+    if (negocioPorId(negocioId) == null) {
+      throw StateError('Negócio não encontrado.');
+    }
     if (!_rascunhosAnuncios.remove(negocioId)) {
       _rascunhosAnuncios.add(negocioId);
     }
@@ -540,7 +956,7 @@ class AppSession extends ChangeNotifier {
       id: negocioId,
       nome: 'Tech Cell — Demonstração',
       descricao:
-      'Loja fictícia de acessórios e '
+          'Loja fictícia de acessórios e '
           'assistência técnica de celulares.',
       categoria: 'Tecnologia',
       cidade: 'Rio Verde',
@@ -579,14 +995,23 @@ class AppSession extends ChangeNotifier {
 
     _negocios.add(negocio);
 
-    _proximoNegocioId = 101;
-    _proximaOfertaId = 1003;
+    _catalog.nextBusiness = 101;
+    _catalog.nextOffer = 1003;
 
-    administracao.sincronizarNegocioComerciante(
-      negocio,
-    );
+    administracao.sincronizarNegocioComerciante(negocio);
 
     // Simula uma venda de duas unidades.
     registrarVenda(negocioId, 1000, 2);
   }
+}
+
+class _LocalCatalog {
+  _LocalCatalog(this.admin);
+  final AdminDemoState admin;
+  final businesses = <NegocioDemo>[];
+  final sales = <VendaDemo>[];
+  final drafts = <int>{};
+  int nextBusiness = 100;
+  int nextOffer = 1000;
+  int nextSale = 1;
 }
