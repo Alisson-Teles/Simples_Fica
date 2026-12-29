@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'api_client.dart';
 
 class CategoriaApi {
   final int id;
@@ -9,20 +9,13 @@ class CategoriaApi {
 }
 
 Future<List<CategoriaApi>> buscarCategorias() async {
-  const baseUrl = String.fromEnvironment('API_BASE_URL');
+  final apiClient = ApiClient();
 
-  if (baseUrl.isEmpty) {
-    throw StateError('API_BASE_URL não foi configurada.');
-  }
+  final response = await apiClient
+      .get('/api/categorias')
+      .whenComplete(apiClient.close);
 
-  final url = Uri.parse(baseUrl).resolve('/api/categorias');
-  final resposta = await http.get(url).timeout(const Duration(seconds: 10));
-
-  if (resposta.statusCode != 200) {
-    throw http.ClientException('Erro HTTP ${resposta.statusCode}', url);
-  }
-
-  final lista = jsonDecode(utf8.decode(resposta.bodyBytes)) as List<dynamic>;
+  final lista = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
 
   return lista.map((item) {
     final dados = item as Map<String, dynamic>;

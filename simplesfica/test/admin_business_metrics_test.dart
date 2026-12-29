@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -8,6 +7,7 @@ import '../lib/state/admin_business_metrics.dart';
 import '../lib/state/admin_demo_state.dart';
 import '../lib/theme/app_theme.dart';
 import '../lib/views/admin/admin_dashboard_view.dart';
+import '../lib/views/admin/business_management_view.dart';
 
 void main() {
   group('Classificação administrativa', () {
@@ -35,10 +35,7 @@ void main() {
 
       final techCell = estado.negocioPorId(2)!;
 
-      expect(
-        estado.atuacaoDe(techCell),
-        TipoAtuacao.ambos,
-      );
+      expect(estado.atuacaoDe(techCell), TipoAtuacao.ambos);
 
       expect(
         estado.correspondeFiltroAtuacao(
@@ -49,10 +46,7 @@ void main() {
       );
 
       expect(
-        estado.correspondeFiltroAtuacao(
-          techCell,
-          FiltroAtuacaoAdmin.ambos,
-        ),
+        estado.correspondeFiltroAtuacao(techCell, FiltroAtuacaoAdmin.ambos),
         isTrue,
       );
 
@@ -66,15 +60,9 @@ void main() {
 
       final barbearia = estado.negocioPorId(3)!;
 
-      expect(
-        barbearia.status,
-        StatusNegocioAdmin.suspenso,
-      );
+      expect(barbearia.status, StatusNegocioAdmin.suspenso);
 
-      expect(
-        estado.atuacaoDe(barbearia),
-        TipoAtuacao.servicos,
-      );
+      expect(estado.atuacaoDe(barbearia), TipoAtuacao.servicos);
 
       final filtrados = estado.filtrarNegocios(
         atuacao: FiltroAtuacaoAdmin.somentePrestadores,
@@ -90,25 +78,15 @@ void main() {
     test('Suspender não altera contagem por atuação', () {
       final estado = AdminDemoState();
 
-      final comerciantesAntes =
-          estado.somenteComerciantes;
+      final comerciantesAntes = estado.somenteComerciantes;
 
       final suspensosAntes = estado.negociosSuspensos;
 
-      estado.alterarStatusNegocio(
-        1,
-        StatusNegocioAdmin.suspenso,
-      );
+      estado.alterarStatusNegocio(1, StatusNegocioAdmin.suspenso);
 
-      expect(
-        estado.somenteComerciantes,
-        comerciantesAntes,
-      );
+      expect(estado.somenteComerciantes, comerciantesAntes);
 
-      expect(
-        estado.negociosSuspensos,
-        suspensosAntes + 1,
-      );
+      expect(estado.negociosSuspensos, suspensosAntes + 1);
 
       estado.dispose();
     });
@@ -116,10 +94,7 @@ void main() {
     test('Reativar deve reduzir suspensos', () {
       final estado = AdminDemoState();
 
-      estado.alterarStatusNegocio(
-        3,
-        StatusNegocioAdmin.ativo,
-      );
+      estado.alterarStatusNegocio(3, StatusNegocioAdmin.ativo);
 
       expect(estado.negociosSuspensos, 0);
       expect(estado.negociosAtivos, 4);
@@ -130,92 +105,170 @@ void main() {
   });
 
   group('Navegação pelo Dashboard', () {
-    testWidgets(
-      'Somente prestadores abre lista filtrada',
-          (tester) async {
-        final estado = AdminDemoState();
+    testWidgets('Somente prestadores abre lista filtrada', (tester) async {
+      final estado = AdminDemoState();
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: AdminDashboardView(
-              estado: estado,
-            ),
-          ),
-        );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: AdminDashboardView(estado: estado),
+        ),
+      );
 
-        final indicador = find.text(
-          'Somente prestadores',
-        );
+      final indicador = find.text('Somente prestadores');
 
-        await tester.ensureVisible(indicador);
-        await tester.tap(indicador);
-        await tester.pumpAndSettle();
+      // Scrolls the dashboard until the indicator becomes visible.
+      await tester.scrollUntilVisible(
+        indicador,
+        200.0,
+        scrollable: find.byType(Scrollable).first,
+      );
 
-        expect(
-          find.text('Estabelecimentos'),
-          findsOneWidget,
-        );
+      await tester.pumpAndSettle();
 
-        expect(
-          find.text('Barbearia Moderna'),
-          findsOneWidget,
-        );
+      expect(indicador, findsOneWidget);
 
-        expect(
-          find.text('Oficina Rápida'),
-          findsOneWidget,
-        );
+      await tester.tap(indicador);
+      await tester.pumpAndSettle();
 
-        expect(
-          find.text('Café da Praça'),
-          findsNothing,
-        );
+      // Confirms that the expected management screen was opened.
+      expect(find.byType(BusinessManagementView), findsOneWidget);
 
-        await tester.pumpWidget(
-          const SizedBox.shrink(),
-        );
+      expect(find.text('Estabelecimentos'), findsOneWidget);
 
-        estado.dispose();
-      },
-    );
+      // Confirms that the correct initial filters were received.
+      final managementView = tester.widget<BusinessManagementView>(
+        find.byType(BusinessManagementView),
+      );
 
-    testWidgets(
-      'Suspensos abre lista apenas de suspensos',
-          (tester) async {
-        final estado = AdminDemoState();
+      expect(
+        managementView.filtroAtuacaoInicial,
+        FiltroAtuacaoAdmin.somentePrestadores,
+      );
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: AdminDashboardView(
-              estado: estado,
-            ),
-          ),
-        );
+      expect(managementView.filtroStatusInicial, 'todos');
 
-        final indicador = find.text('Suspensos');
+      // Selects only the vertical scrollable area.
+      final businessList = find.descendant(
+        of: find.byType(BusinessManagementView),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      );
 
-        await tester.ensureVisible(indicador);
-        await tester.tap(indicador);
-        await tester.pumpAndSettle();
+      // Ensures that exactly one scrollable area was found.
+      expect(businessList, findsOneWidget);
 
-        expect(
-          find.text('Barbearia Moderna'),
-          findsOneWidget,
-        );
+      // Scrolls until the filtered result count becomes visible.
+      await tester.scrollUntilVisible(
+        find.text('2 negócio(s) encontrado(s)'),
+        200.0,
+        scrollable: businessList,
+      );
 
-        expect(
-          find.text('Tech Cell'),
-          findsNothing,
-        );
+      expect(find.text('2 negócio(s) encontrado(s)'), findsOneWidget);
 
-        await tester.pumpWidget(
-          const SizedBox.shrink(),
-        );
+      // Scrolls until the first expected business becomes visible.
+      await tester.scrollUntilVisible(
+        find.text('Barbearia Moderna'),
+        200.0,
+        scrollable: businessList,
+      );
 
-        estado.dispose();
-      },
-    );
+      expect(find.text('Barbearia Moderna'), findsOneWidget);
+
+      // Scrolls until the second expected business becomes visible.
+      await tester.scrollUntilVisible(
+        find.text('Oficina Rápida'),
+        200.0,
+        scrollable: businessList,
+      );
+
+      expect(find.text('Oficina Rápida'), findsOneWidget);
+
+      expect(find.text('Café da Praça'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      estado.dispose();
+    });
+
+    testWidgets('Suspensos abre lista apenas de suspensos', (tester) async {
+      final estado = AdminDemoState();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: AdminDashboardView(estado: estado),
+        ),
+      );
+
+      final indicador = find.text('Suspensos');
+
+      // Scrolls the dashboard until the indicator becomes visible.
+      await tester.scrollUntilVisible(
+        indicador,
+        200.0,
+        scrollable: find.byType(Scrollable).first,
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(indicador, findsOneWidget);
+
+      await tester.tap(indicador);
+      await tester.pumpAndSettle();
+
+      // Confirms that the expected management screen was opened.
+      expect(find.byType(BusinessManagementView), findsOneWidget);
+
+      // Confirms that the correct initial filters were received.
+      final managementView = tester.widget<BusinessManagementView>(
+        find.byType(BusinessManagementView),
+      );
+
+      expect(managementView.filtroStatusInicial, 'suspenso');
+
+      expect(managementView.filtroAtuacaoInicial, FiltroAtuacaoAdmin.todos);
+
+      // Selects only the vertical scrollable area.
+      final businessList = find.descendant(
+        of: find.byType(BusinessManagementView),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      );
+
+      // Ensures that exactly one scrollable area was found.
+      expect(businessList, findsOneWidget);
+
+      // Confirms the number of filtered businesses.
+      await tester.scrollUntilVisible(
+        find.text('1 negócio(s) encontrado(s)'),
+        200.0,
+        scrollable: businessList,
+      );
+
+      expect(find.text('1 negócio(s) encontrado(s)'), findsOneWidget);
+
+      // Scrolls until the suspended business becomes visible.
+      await tester.scrollUntilVisible(
+        find.text('Barbearia Moderna'),
+        200.0,
+        scrollable: businessList,
+      );
+
+      expect(find.text('Barbearia Moderna'), findsOneWidget);
+
+      expect(find.text('Tech Cell'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      estado.dispose();
+    });
   });
 }
